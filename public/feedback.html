@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<style>html{background:#162644;color:#eef3f9;color-scheme:dark}</style>
+<script>try{if(/[?&]motion=calm/.test(location.search)||localStorage.getItem('ce-motion')==='calm'||matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('calm')}catch(e){}</script>
+<title>How was your trip? — CE &amp; Tee</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="theme-color" content="#162644">
+<link rel="stylesheet" href="/styles.css">
+<style>
+  body { background: var(--ink); color: var(--paper); }
+  .fb { position: relative; isolation: isolate; min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 96px var(--gut) 64px; overflow: hidden; }
+  .fb-bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s cubic-bezier(.23, 1, .32, 1); }
+  .fb-bg.on { opacity: 1; }
+  .fb::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, oklch(22.5% .050 263 / .74), oklch(22.5% .050 263 / .93)); }
+  .fb-logo { position: absolute; top: 28px; left: var(--gut); }
+  .fb-logo img { display: block; height: 40px; width: auto; max-width: min(240px, 60vw); object-fit: contain; object-position: left center; }
+  .fb-card { width: 100%; max-width: 34rem; background: var(--card); color: var(--ink); border-radius: 8px; padding: 32px 28px; box-shadow: 0 1px 2px oklch(22.5% .050 263 / .3); }
+  .fb-card h1 { font: 800 clamp(2.4rem, 7vw, 3.4rem)/.95 var(--head); text-transform: uppercase; margin: 0 0 10px; text-wrap: balance; }
+  .fb-card .sub { margin: 0 0 22px; color: var(--moss); text-wrap: pretty; }
+  fieldset { border: 0; padding: 0; margin: 0 0 22px; }
+  legend { font-weight: 600; margin-bottom: 10px; }
+  .stars { display: flex; gap: 8px; }
+  .stars label { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--paper);
+    font-size: 30px; line-height: 1; color: oklch(80% .02 255); cursor: pointer; transition: transform .14s cubic-bezier(.23, 1, .32, 1), color .14s, background-color .14s; }
+  .stars input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .stars label.lit { color: var(--flag); background: oklch(97% .02 30); border-color: var(--flag); }
+  .stars label:active { transform: scale(.97); }
+  .stars input:focus-visible + span { outline: 2px solid var(--flag); outline-offset: 6px; border-radius: 4px; }
+  .scale { display: flex; justify-content: space-between; max-width: 292px; font-size: 14px; color: var(--moss); margin-top: 6px; }
+  .field textarea { width: 100%; min-height: 120px; resize: vertical; font: inherit; font-size: 16px; padding: 12px 14px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--paper); color: var(--ink); }
+  .field { display: grid; gap: 8px; font-weight: 600; margin-bottom: 18px; }
+  .field small { font-weight: 400; color: var(--moss); }
+  .fb-status { min-height: 1.5em; margin: 12px 0 0; font-size: 15px; color: var(--moss); }
+  .fb-status.err { color: var(--flag-dk); }
+  .thanks h1 { margin-bottom: 12px; }
+  @media (max-width: 600px) { .fb-logo { top: 20px; } .fb-logo img { height: 30px; } .fb { padding-top: 84px; } .fb-card { padding: 26px 20px; } .stars label { width: 48px; height: 48px; } }
+  html.calm .fb-bg, html.calm .stars label { transition: none; }
+</style>
+</head>
+<body>
+<main class="fb">
+  <img class="fb-bg" id="courseImg" alt="" width="1600" height="1000" decoding="async" hidden>
+  <div class="fb-logo" id="clubLogo" hidden><img alt=""></div>
+
+  <section class="fb-card" id="ask" aria-live="polite">
+    <h1 id="title">How was your trip?</h1>
+    <p class="sub" id="sub">Your answer goes straight to the CE &amp; Tee team.</p>
+    <form id="form" novalidate>
+      <fieldset>
+        <legend>Overall rating</legend>
+        <div class="stars" id="stars">
+          <label><input type="radio" name="rating" value="1" aria-label="1 star, poor"><span aria-hidden="true">★</span></label>
+          <label><input type="radio" name="rating" value="2" aria-label="2 stars"><span aria-hidden="true">★</span></label>
+          <label><input type="radio" name="rating" value="3" aria-label="3 stars"><span aria-hidden="true">★</span></label>
+          <label><input type="radio" name="rating" value="4" aria-label="4 stars"><span aria-hidden="true">★</span></label>
+          <label><input type="radio" name="rating" value="5" aria-label="5 stars, excellent"><span aria-hidden="true">★</span></label>
+        </div>
+        <div class="scale" aria-hidden="true"><span>Poor</span><span>Excellent</span></div>
+      </fieldset>
+      <label class="field">What would make the next trip better? <small>Optional</small>
+        <textarea name="comment" maxlength="4000" enterkeyhint="send" placeholder="Golf, course, class, food, lodging, anything"></textarea>
+      </label>
+      <button class="btn btn-flag btn-wide" type="submit" id="send"><span>Send feedback</span></button>
+      <p class="fb-status" id="status" role="status"></p>
+    </form>
+  </section>
+
+  <section class="fb-card thanks" id="thanks" hidden>
+    <h1>Thank you.</h1>
+    <p class="sub">We read every response. See you on the next one.</p>
+    <a class="btn btn-flag" href="/trips"><span>See upcoming trips</span></a>
+  </section>
+</main>
+<script>
+  (async () => {
+    const $ = (id) => document.getElementById(id);
+    const q = new URLSearchParams(location.search), token = q.get('t') || '';
+    const form = $('form'), status = $('status'), labels = [...form.querySelectorAll('.stars label')];
+    const say = (msg, err) => { status.textContent = msg; status.classList.toggle('err', !!err); };
+    const rating = () => +(form.querySelector('input[name=rating]:checked') || {}).value || 0;
+    const light = () => { const n = rating(); labels.forEach((l, i) => l.classList.toggle('lit', i < n)); };
+    const setRating = (n) => { const i = form.querySelector(`input[value="${n}"]`); if (i) { i.checked = true; light(); } };
+    const post = async (body) => {
+      const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, ...body }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Something went wrong. Please try again.');
+    };
+
+    let info;
+    try {
+      const r = await fetch('/api/feedback?t=' + encodeURIComponent(token));
+      info = await r.json();
+      if (!r.ok) throw new Error(info.error);
+    } catch (e) {
+      $('title').textContent = 'Link not valid';
+      $('sub').textContent = (e && e.message) || 'Please use the link from your email.';
+      form.hidden = true;
+      return;
+    }
+    if (info.tripName) $('title').textContent = `How was the ${info.tripName}?`;
+    if (info.firstName) $('sub').textContent = `Thanks for coming, ${info.firstName}. Your answer goes straight to the CE & Tee team.`;
+    if (info.image) { const img = $('courseImg'); img.onload = () => requestAnimationFrame(() => img.classList.add('on')); img.hidden = false; img.src = info.image; }
+    if (info.logo) { const box = $('clubLogo'), img = box.querySelector('img'); img.alt = info.club || info.tripName; img.onload = () => { box.hidden = false; }; img.src = info.logo; }
+    if (info.comment) form.comment.value = info.comment;
+
+    // the star they tapped in the email is saved straight away, so it counts even if they stop here
+    const tapped = Math.floor(+q.get('r'));
+    if (tapped >= 1 && tapped <= 5) {
+      setRating(tapped);
+      try { await post({ rating: tapped, comment: form.comment.value }); say('Rating saved. Add a comment if you like.'); }
+      catch (e) { say(e.message, true); }
+    } else if (info.rating) setRating(info.rating);
+
+    form.addEventListener('change', light);
+    form.comment.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) form.requestSubmit(); });
+    let busy = false;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (busy) return;
+      if (!rating()) { say('Pick a star rating first.', true); labels[0].querySelector('input').focus(); return; }
+      busy = true; const btn = $('send'); btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.firstElementChild.textContent = 'Sending…'; say('');
+      try { await post({ rating: rating(), comment: form.comment.value }); $('ask').hidden = true; $('thanks').hidden = false; }
+      catch (ex) { say(ex.message, true); btn.disabled = false; btn.removeAttribute('aria-busy'); btn.firstElementChild.textContent = 'Send feedback'; busy = false; }
+    });
+  })();
+</script>
+</body>
+</html>

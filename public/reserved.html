@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>html{background:#0b1f3a}</style>
+<style>html{background:#162644;color:#eef3f9;color-scheme:dark}</style>
 <title>You're on the tee sheet — CE &amp; Tee</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11,7 +11,7 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<meta name="theme-color" content="#0b1f3a">
+<meta name="theme-color" content="#162644">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="CE &amp; Tee">
 <meta property="og:title" content="You're on the tee sheet — CE &amp; Tee">
@@ -24,29 +24,122 @@
 <link rel="stylesheet" href="/styles.css">
 <style>
   body { background: var(--ink); color: var(--paper); }
-  .done { min-height: 100svh; display: grid; place-items: center; text-align: center; padding: 80px var(--gut); }
-  .done .kicker { justify-content: center; }
+  .done { position: relative; isolation: isolate; min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; text-align: center; padding: 96px var(--gut) 80px; overflow: hidden; }
+  /* the course photo, darkened so text stays readable (navy wash, heavier at the bottom where the buttons are) */
+  .done-bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s cubic-bezier(.23, 1, .32, 1); }
+  .done-bg.on { opacity: 1; }
+  .done::before { content: ""; position: absolute; inset: 0; z-index: -1;
+    background: linear-gradient(180deg, oklch(22.5% .050 263 / .72) 0%, oklch(22.5% .050 263 / .82) 55%, oklch(22.5% .050 263 / .94) 100%); }
+  /* the club's logo in the corner. Club logos are white wordmarks made for dark backgrounds, so no tile */
+  .done-logo { position: absolute; top: 28px; left: var(--gut); }
+  .done-logo img { display: block; height: 40px; width: auto; max-width: min(240px, 60vw); object-fit: contain; object-position: left center; }
+  .done .kicker { justify-content: center; color: var(--flag); }
   .done h1 { font: 800 clamp(4rem, 15vw, 13rem)/.8 var(--head); font-stretch: 62%; text-transform: uppercase; margin-bottom: 30px; }
-  .done p.msg { max-width: 34em; margin: 0 auto 14px; color: #cdcdcd; }
-  .done .demo { display: inline-block; margin-top: 12px; padding: 10px 16px; border: 1px dashed #5f5f5f; border-radius: 12px; font-size: 14px; color: var(--sun); }
+  .done p.msg { max-width: 34em; margin: 0 auto 14px; color: oklch(92.3% .019 248); }
+  .done .demo { display: inline-block; margin-top: 12px; padding: 10px 16px; border: 1px dashed var(--rule-2); border-radius: 8px; font-size: 15px; color: var(--sun); }
   .done .btn { margin-top: 34px; }
+  @media (max-width: 600px) { .done-logo { top: 20px; } .done-logo img { height: 30px; } .done { padding-top: 88px; } }
+  @media (prefers-reduced-motion: reduce) { .done-bg { transition: none; } }
+  html.calm .done-bg { transition: none; }
 </style>
 </head>
 <body>
-<main class="done">
-  <div>
+<main class="done" aria-live="polite">
+  <img class="done-bg" id="courseImg" alt="" width="1600" height="1000" decoding="async" hidden>
+  <div class="done-logo" id="clubLogo" hidden><img alt=""></div>
+
+  <!-- shown while we ask Stripe (through our server) whether the payment really went through -->
+  <div id="checking" hidden>
+    <p class="kicker light">One moment</p>
+    <h1>Checking your payment…</h1>
+    <p class="msg">This usually takes a second or two.</p>
+  </div>
+
+  <div id="ok">
     <p class="kicker light" id="trip">Confirmed</p>
     <h1><span class="mask"><span class="load-up" style="--i:0">You're on the</span></span><span class="mask"><span class="load-up" style="--i:1">tee sheet.</span></span></h1>
-    <p class="pencil light load" style="--i:3">see you out there</p>
-    <p class="msg load" style="--i:4">Your deposit is in and your spot is held. Watch your inbox for a receipt, then a welcome note with pairings, the course reading list and what to pack.</p>
+    <p class="msg load" style="--i:3" id="okMsg">Your spot is held. Watch your inbox for a receipt, and updated trip details closer to the event date.</p>
     <p class="demo" id="demo" hidden>Preview mode: no payment was taken. This is the page guests see after paying through Stripe.</p>
     <div><a class="btn btn-flag" href="/account"><span>See my trips</span></a> <a class="btn btn-line" href="/"><span>Home</span></a></div>
   </div>
+
+  <div id="pending" hidden>
+    <p class="kicker light">Almost there</p>
+    <h1>Payment processing.</h1>
+    <p class="msg">Your bank is still confirming the payment. We'll email you as soon as it clears, and the trip will show up in your account.</p>
+    <div><a class="btn btn-flag" href="/account"><span>See my trips</span></a> <a class="btn btn-line" href="/"><span>Home</span></a></div>
+  </div>
+
+  <div id="failed" hidden>
+    <p class="kicker light">Not booked yet</p>
+    <h1>No payment taken.</h1>
+    <p class="msg" id="failedMsg">That checkout wasn't completed, so your card wasn't charged and no spot is held.</p>
+    <div><a class="btn btn-flag" href="/trips"><span>Back to trips</span></a> <a class="btn btn-line" href="/account"><span>My account</span></a></div>
+  </div>
 </main>
 <script>
-  const q = new URLSearchParams(location.search);
-  if (q.get('trip')) document.getElementById('trip').textContent = 'Confirmed · ' + q.get('trip');
-  document.getElementById('demo').hidden = !q.get('demo');
+  (async () => {
+    const q = new URLSearchParams(location.search);
+    const $ = (id) => document.getElementById(id);
+    const show = (id) => { for (const v of ['checking', 'ok', 'pending', 'failed']) $(v).hidden = v !== id; };
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const longDate = (s) => { const [y, m, d] = s.split('-').map(Number); return `${MONTHS[m - 1]} ${d}, ${y}`; };
+    const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+    const AFTER = 'Watch your inbox for a receipt, and updated trip details closer to the event date.';
+
+    // the trip's course photo, club logo and balance date, from the public trip list
+    async function dress(tripId, kind) {
+      let t = null;
+      try { t = tripId && (await (await fetch('/api/trips')).json()).trips.find((x) => x.id === tripId); } catch { /* keep the plain page */ }
+      let due = 'before the trip';
+      if (t && t.balanceDueDate) due = `by ${longDate(t.balanceDueDate)}${daysBetween(t.balanceDueDate, t.startDate) === 45 ? ', 45 days before the trip' : ''}`;
+      $('okMsg').textContent = {
+        deposit: `Your deposit is in and your spot is held. The balance is due ${due}; you can pay it any time from your account. ${AFTER}`,
+        full: `You’re paid in full and your spot is held. ${AFTER}`,
+        balance: `Your balance is paid. Nothing more is due. ${AFTER}`,
+      }[kind] || `Your spot is held. ${AFTER}`;
+      if (!t) return;
+      if (t.image) {
+        const img = $('courseImg');
+        img.onload = () => requestAnimationFrame(() => img.classList.add('on'));
+        img.hidden = false; img.src = t.image;
+      }
+      if (t.logo) {
+        const box = $('clubLogo'), img = box.querySelector('img');
+        img.alt = t.club || t.name; img.src = t.logo;
+        img.onload = () => { box.hidden = false; };
+      }
+    }
+
+    if (q.get('demo')) {                       // preview mode (no Stripe key): nothing to check
+      if (q.get('trip')) $('trip').textContent = 'Confirmed · ' + q.get('trip');
+      $('demo').hidden = false;
+      show('ok');
+      return dress(q.get('id'), q.get('kind'));
+    }
+    const id = q.get('session_id');
+    if (!id) return show('failed');
+    show('checking');
+    // a card payment is normally confirmed at once; retry briefly in case Stripe is a moment behind
+    for (let i = 0; i < 4; i++) {
+      try {
+        const r = await fetch('/api/checkout/status?session_id=' + encodeURIComponent(id));
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+        if (d.status === 'paid') {
+          $('trip').textContent = 'Confirmed · ' + d.tripName;
+          await dress(d.tripId, d.kind);
+          return show('ok');
+        }
+        if (d.status === 'processing') return show('pending');
+        if (d.status === 'expired') return show('failed');
+      } catch (e) {
+        if (i === 3) { $('failedMsg').textContent = e.message + ' If you were charged, your reservation will still appear in your account shortly.'; return show('failed'); }
+      }
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+    show('failed');
+  })();
 </script>
 </body>
 </html>

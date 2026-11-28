@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>html{background:#0b1f3a}</style>
+<style>html{background:#162644;color:#eef3f9;color-scheme:light}</style>
 <script>try{if(/[?&]motion=calm/.test(location.search)||localStorage.getItem('ce-motion')==='calm')document.documentElement.classList.add('calm')}catch(e){}</script>
 <title>CE &amp; Tee — Golf by day. CE by night.</title>
 <meta name="description" content="CE &amp; Tee combines a golf trip with continuing education for licensed professionals: tournament-style golf during the day, CE courses at night. Dentistry is booking now.">
@@ -14,7 +14,7 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<meta name="theme-color" content="#0b1f3a">
+<meta name="theme-color" content="#162644">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="CE &amp; Tee">
 <meta property="og:title" content="CE &amp; Tee — Golf by day. CE by night.">
@@ -48,7 +48,7 @@
 
 <main>
   <section class="hero" id="hero">
-    <div class="hero-media" aria-hidden="true"><img src="/img/hero-graybull.jpg" alt=""></div>
+    <div class="hero-media" aria-hidden="true"><img src="/img/hero-graybull.jpg" alt="" width="2500" height="1872" fetchpriority="high"></div>
     <div class="hero-inner">
       <p class="kicker hero-kicker load" style="--i:0"><span>Continuing education for professionals who golf</span></p>
       <h1 class="hero-title">
@@ -100,7 +100,7 @@
       </div>
       <a class="btn btn-ink" href="/trips"><span>All trip details</span></a>
     </div>
-    <div class="up-list" id="upList"><p class="empty">Loading the schedule…</p></div>
+    <div class="up-list" id="upList" aria-busy="true"><span class="sr-only">Loading</span></div>
   </section>
 
   <!-- The course at the end of the day: three ridges with mist drifting between them, then night (the closer). -->
@@ -113,7 +113,7 @@
   </div>
 
   <section class="closer">
-    <img class="closer-bg" src="/img/firepit-stars.jpg" alt="" loading="lazy">
+    <img class="closer-bg" src="/img/firepit-stars.jpg" alt="" width="1440" height="960" loading="lazy" decoding="async">
     <div class="closer-inner">
       <h2 class="closer-title"><span class="mask"><span>See you on</span></span><span class="mask"><span>the first tee.</span></span></h2>
       <a class="btn btn-flag" href="/trips"><span>Reserve a spot</span></a>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>html{background:#0b1f3a}</style>
+<style>html{background:#eef3f9;color:#162644;color-scheme:light}</style>
 <script>try{if(/[?&]motion=calm/.test(location.search)||localStorage.getItem('ce-motion')==='calm')document.documentElement.classList.add('calm')}catch(e){}</script>
 <title>Trips — CE &amp; Tee</title>
 <meta name="description" content="The 2027 CE &amp; Tee schedule: private clubs, dates, courses, prices and what is included. The price covers accommodations, golf, food, beverage and the CE course. Travel is not included.">
@@ -13,7 +13,7 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<meta name="theme-color" content="#0b1f3a">
+<meta name="theme-color" content="#eef3f9">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="CE &amp; Tee">
 <meta property="og:title" content="Trips — CE &amp; Tee">
@@ -53,11 +53,11 @@
       <p class="trips-sub load" style="--i:3">Three days at a private club: golf every day, dinner-time CE classes, and everything in between. The price covers your stay, golf, food, beverage and the course; travel is not included. Open "Day by day" on a card for the full schedule.</p>
     </div>
     <nav class="pro-filter" id="proFilter" aria-label="Filter by profession"></nav>
-    <div class="stack" id="tripList"><p class="empty">Loading the schedule…</p></div>
+    <div class="stack" id="tripList" aria-busy="true"><span class="sr-only">Loading</span></div>
   </section>
 
   <section class="inc">
-    <div class="inc-photo clipin"><img src="/img/clubhouse-dusk.jpg" alt="A clubhouse in silhouette against a purple and orange sky after sunset" loading="lazy"></div>
+    <div class="inc-photo clipin"><img src="/img/clubhouse-dusk.jpg" alt="A clubhouse in silhouette against a purple and orange sky after sunset" width="1500" height="1001" loading="lazy" decoding="async"></div>
     <div class="inc-copy">
       <p class="kicker">Every trip</p>
       <h2 class="h2">What's <span class="script">included.</span></h2>
@@ -87,7 +87,7 @@
   </section>
 
   <section class="closer">
-    <img class="closer-bg" src="/img/firepit-stars.jpg" alt="" loading="lazy">
+    <img class="closer-bg" src="/img/firepit-stars.jpg" alt="" width="1440" height="960" loading="lazy" decoding="async">
     <div class="closer-inner">
       <h2 class="closer-title"><span class="mask"><span>See you on</span></span><span class="mask"><span>the first tee.</span></span></h2>
       <a class="btn btn-flag" href="#tripList"><span>Reserve a spot</span></a>
@@ -103,7 +103,7 @@
 </footer>
 
 <dialog class="reserve" id="reserve" aria-labelledby="reserveTitle">
-  <form method="dialog" class="reserve-close"><button aria-label="Close">Close ✕</button></form>
+  <form method="dialog" class="reserve-close"><button type="submit" value="cancel" aria-label="Close">Close ✕</button></form>
   <p class="kicker" id="reserveLoc"></p>
   <h2 id="reserveTitle" class="reserve-title"></h2>
   <p class="reserve-meta" id="reserveMeta"></p>
@@ -116,9 +116,17 @@
   <form id="reserveForm" novalidate>
     <p class="reserve-who">Reserving as <b id="reserveWho"></b></p>
     <label>Spots<select name="spots"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
-    <div class="reserve-total"><span>Deposit due today</span><strong id="reserveTotal"></strong></div>
-    <p class="reserve-error" id="reserveError" role="alert"></p>
+    <fieldset class="plan" id="reservePlan" hidden>
+      <legend>How to pay</legend>
+      <div class="plan-opts">
+        <label class="plan-opt"><input type="radio" name="plan" value="deposit" checked><span><b>Deposit</b><small id="planDepositText"></small></span></label>
+        <label class="plan-opt"><input type="radio" name="plan" value="full"><span><b>Pay in full</b><small id="planFullText"></small></span></label>
+      </div>
+    </fieldset>
+    <div class="reserve-total"><span>Due today</span><strong id="reserveTotal"></strong></div>
+    <p class="reserve-balance" id="reserveBalance"></p>
     <button class="btn btn-flag btn-wide" type="submit" id="reserveSubmit"><span>Continue to secure payment</span></button>
+    <p class="reserve-error" id="reserveError" role="alert"></p>
     <p class="reserve-fine" id="reserveFine"></p>
   </form>
 </dialog>

@@ -33,6 +33,8 @@ Open http://localhost:4173. Settings live in `.env` (never commit it).
 
 Until `RESEND_API_KEY` is set, emails (confirmation links, password resets) are printed in the server log
 instead of being sent. Locally that is your terminal; on Render it is the service's **Logs** tab.
+Running locally (no `SITE_URL`), you can also read them at http://localhost:4173/dev/outbox, which only
+works from your own computer and is never available on the live site.
 
 ## How ce-tee.com is hosted (GitHub Pages)
 
@@ -57,11 +59,43 @@ records at Render instead of GitHub. Admin emails also need an email service (fo
 
 ## Turning on Stripe deposits
 
-1. Add `STRIPE_SECRET_KEY` in Render (use a test key `sk_test_…` first).
-2. In Stripe, add a webhook to `https://ce-tee.com/api/stripe/webhook` for `checkout.session.completed`
-   and put its signing secret in `STRIPE_WEBHOOK_SECRET`. This is what marks a spot as taken after payment.
+1. Add `STRIPE_SECRET_KEY` (in `.env` locally, in Render when live). Use a test key `sk_test_…` first;
+   pay with card `4242 4242 4242 4242`, any future date, any CVC.
+2. In Stripe, add a webhook to `https://ce-tee.com/api/stripe/webhook` with these events, and put its signing
+   secret in `STRIPE_WEBHOOK_SECRET`:
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
+   `checkout.session.expired`, `charge.refunded`, `invoice.paid`.
+   Locally: `stripe listen --forward-to localhost:4173/api/stripe/webhook` prints a `whsec_…` to use.
+
+How a booking works:
+
+- Only signed-in members with a **confirmed email** can reserve. Each member gets one Stripe Customer
+  (saved on their account) so payments and refunds in the Stripe dashboard line up with the account.
+- Starting checkout **holds** the spots for the 30 minutes the Stripe page is open, so two people can't pay for
+  the last spot. Pressing back on the Stripe page, or the session expiring, frees them.
+- The reservation is recorded when Stripe says it's paid: by the webhook, or by the thank-you page checking with
+  Stripe (so it also works before the webhook is set up). Both paths are safe to repeat.
+- When a trip's price is above its deposit, members choose **Deposit** (deposit × spots now) or **Pay in full**
+  (price × spots now). Set an optional **Balance due** date per trip in the admin desk.
+- After a deposit, the rest is billed as a **Stripe invoice** due on that date (or the day before the trip). Stripe
+  emails it and sends reminders (turn those on in Stripe: Settings > Billing > Invoices). Members can also open it
+  from **My trips**. For a check or wire, mark the invoice "paid" in the Stripe dashboard and the site updates.
+- **Stripe Tax** is off until you set `STRIPE_TAX=on`. First add your tax registrations and origin address in Stripe,
+  and confirm with an accountant whether CE courses and trip packages are taxable where you sell.
+- Each reservation keeps a list of its payments (deposit or full, then balance); paid and balance are worked out
+  from that list.
+- Refunds are issued in the Stripe dashboard. A partial refund lowers what was paid (treated as a discount, never
+  owed again). Refunding everything marks the reservation refunded and frees the spots.
 
 Until a key is set the site runs in preview mode: reserving works end to end but no card is charged.
+See `.env.example` for every setting.
+
+## Feedback after each trip
+
+The morning after a trip's last day (around 9–10am Central), every guest gets one email with five tappable stars.
+A tap opens `/feedback`, saves the rating straight away and offers a comment box. Responses and each trip's
+average appear under **Feedback** in the admin desk. You can also send or resend it from there (handy for
+testing). Trips that ended more than a week ago are skipped, so a new server never emails past guests.
 
 ## Where things live
 

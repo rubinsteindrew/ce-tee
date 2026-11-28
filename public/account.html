@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<style>html{background:#0b1f3a}</style>
+<style>html{background:#eef3f9;color:#162644;color-scheme:light}</style>
 <script>try{if(/[?&]motion=calm/.test(location.search)||localStorage.getItem('ce-motion')==='calm')document.documentElement.classList.add('calm')}catch(e){}</script>
 <title>Your account — CE &amp; Tee</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,7 +13,7 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<meta name="theme-color" content="#0b1f3a">
+<meta name="theme-color" content="#eef3f9">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="CE &amp; Tee">
 <meta property="og:title" content="Your account — CE &amp; Tee">
@@ -48,7 +48,7 @@
   <!-- signed out: sign in / create account / forgot / reset -->
   <section class="acct" id="authView" hidden>
     <div class="acct-photo" aria-hidden="true">
-      <img src="/img/clubhouse-dusk.jpg" alt="">
+      <img src="/img/clubhouse-dusk.jpg" alt="" width="1500" height="1001" decoding="async">
       <p>Your trips,<br>in one place.<span>Reservations, receipts and course details.</span></p>
     </div>
     <div class="acct-main">
@@ -68,20 +68,20 @@
           </div>
 
           <form id="formIn" role="tabpanel" aria-labelledby="tabIn" novalidate>
-            <label class="field">Email<input name="email" type="email" autocomplete="email" required></label>
-            <label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label>
-            <p class="form-err" role="alert"></p>
+            <label class="field">Email<input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="next" required></label>
+            <label class="field">Password<input name="password" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" enterkeyhint="go" required></label>
             <button class="btn btn-flag btn-wide" type="submit"><span>Sign in</span></button>
+            <p class="form-err" role="alert"></p>
             <p class="acct-alt"><button type="button" class="linkbtn" id="toForgot">Forgot your password?</button></p>
           </form>
 
           <form id="formUp" role="tabpanel" aria-labelledby="tabUp" novalidate hidden>
-            <label class="field">Full name<input name="name" autocomplete="name" required></label>
-            <label class="field">Email<input name="email" type="email" autocomplete="email" required></label>
-            <label class="field">Practice <small>(optional)</small><input name="practice" autocomplete="organization"></label>
-            <label class="field">Password <small>at least 10 characters</small><input name="password" type="password" autocomplete="new-password" minlength="10" required></label>
-            <p class="form-err" role="alert"></p>
+            <label class="field">Full name<input name="name" autocomplete="name" autocapitalize="words" enterkeyhint="next" maxlength="120" required></label>
+            <label class="field">Email<input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="next" maxlength="200" required></label>
+            <label class="field">Practice <small>(optional)</small><input name="practice" autocomplete="organization" autocapitalize="words" enterkeyhint="next"></label>
+            <label class="field">Password <small>at least 10 characters</small><input name="password" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" enterkeyhint="go" minlength="10" required></label>
             <button class="btn btn-flag btn-wide" type="submit"><span>Create account</span></button>
+            <p class="form-err" role="alert"></p>
             <p class="acct-alt">We'll email you a link to confirm your address.</p>
           </form>
         </div>
@@ -89,18 +89,18 @@
         <form id="formForgot" novalidate hidden>
           <h1>Reset password</h1>
           <p class="sub">Enter your email and we'll send you a link to choose a new password.</p>
-          <label class="field">Email<input name="email" type="email" autocomplete="email" required></label>
-          <p class="form-err" role="alert"></p>
+          <label class="field">Email<input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="send" maxlength="200" required></label>
           <button class="btn btn-flag btn-wide" type="submit"><span>Send reset link</span></button>
+          <p class="form-err" role="alert"></p>
           <p class="acct-alt"><button type="button" class="linkbtn" data-back>Back to sign in</button></p>
         </form>
 
         <form id="formReset" novalidate hidden>
           <h1>New password</h1>
           <p class="sub">Choose a new password for your account.</p>
-          <label class="field">New password <small>at least 10 characters</small><input name="password" type="password" autocomplete="new-password" minlength="10" required></label>
-          <p class="form-err" role="alert"></p>
+          <label class="field">New password <small>at least 10 characters</small><input name="password" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" enterkeyhint="done" minlength="10" required></label>
           <button class="btn btn-flag btn-wide" type="submit"><span>Save password</span></button>
+          <p class="form-err" role="alert"></p>
         </form>
       </div>
     </div>
@@ -119,25 +119,42 @@
     <div class="member-grid">
       <div>
         <h2>Your trips</h2>
-        <div id="resList"><p class="empty">Loading…</p></div>
+        <div id="resList" aria-busy="true"><span class="sr-only">Loading</span>
+          <div class="res sk-item" aria-hidden="true"><i class="sk sk-img"></i><div class="res-body"><i class="sk" style="--w:60%;--h:1.55rem"></i><i class="sk" style="--w:80%;--h:15px"></i><i class="sk" style="--w:70%;--h:15px"></i><i class="sk" style="--w:50%;--h:15px"></i><i class="sk" style="--w:45%;--h:1.2rem"></i><i class="sk" style="--w:150px;--h:50px"></i></div><i class="sk" style="--w:96px;--h:31px"></i></div>
+          <div class="res sk-item" aria-hidden="true"><i class="sk sk-img"></i><div class="res-body"><i class="sk" style="--w:60%;--h:1.55rem"></i><i class="sk" style="--w:80%;--h:15px"></i><i class="sk" style="--w:70%;--h:15px"></i><i class="sk" style="--w:50%;--h:15px"></i><i class="sk" style="--w:45%;--h:1.2rem"></i></div><i class="sk" style="--w:96px;--h:31px"></i></div>
+        </div>
       </div>
       <div>
-        <form class="panel" id="formProfile" novalidate>
-          <h2>Profile</h2>
-          <label class="field">Full name<input name="name" autocomplete="name" required></label>
-          <label class="field">Email <small id="emailState"></small><input name="email" type="email" disabled></label>
-          <label class="field">Practice<input name="practice" autocomplete="organization"></label>
-          <label class="field">Phone<input name="phone" type="tel" autocomplete="tel"></label>
+        <!-- read-only until "Edit"; email is never editable here -->
+        <form class="panel profile" id="formProfile" data-mode="view" novalidate>
+          <div class="panel-head">
+            <h2>Profile</h2>
+            <button class="btn btn-ink btn-small" id="profileEdit" type="button"><span>Edit</span></button>
+          </div>
+          <label class="field">Full name<input name="name" autocomplete="name" autocapitalize="words" enterkeyhint="next" maxlength="120" required readonly></label>
+          <label class="field field-locked">Email <small id="emailState"></small><input name="email" type="email" autocomplete="email" spellcheck="false" disabled><small class="field-hint">Can’t be changed</small></label>
+          <label class="field">Practice<input name="practice" autocomplete="organization" autocapitalize="words" enterkeyhint="next" readonly></label>
+          <label class="field">Phone<input name="phone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="done" readonly></label>
+          <div class="panel-acts" id="profileActs" hidden>
+            <button class="btn btn-flag" type="submit"><span>Save</span></button>
+            <button class="btn btn-ink" id="profileCancel" type="button"><span>Cancel</span></button>
+          </div>
           <p class="form-err" role="alert"></p>
-          <button class="btn btn-flag" type="submit"><span>Save profile</span></button>
+          <div class="panel-foot">
+            <button class="btn btn-ink" id="pwReveal" type="button" aria-expanded="false" aria-controls="formPassword"><span>Reset password</span></button>
+          </div>
         </form>
-        <form class="panel" id="formPassword" novalidate>
+        <form class="panel pw-panel" id="formPassword" novalidate hidden>
           <h2>Password</h2>
           <p class="sub" id="pwNote" hidden>You sign in with Google. You can also set a password to sign in with email.</p>
-          <label class="field" id="pwCurrent">Current password<input name="current" type="password" autocomplete="current-password" required></label>
-          <label class="field">New password <small>at least 10 characters</small><input name="password" type="password" autocomplete="new-password" minlength="10" required></label>
+          <label class="field" id="pwCurrent">Current password<input name="current" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" enterkeyhint="next" required></label>
+          <label class="field">New password <small>at least 10 characters</small><input name="password" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" enterkeyhint="done" minlength="10" required></label>
+          <div class="panel-acts">
+            <button class="btn btn-flag" type="submit"><span>Change password</span></button>
+            <button class="btn btn-ink" id="pwCancel" type="button"><span>Cancel</span></button>
+          </div>
           <p class="form-err" role="alert"></p>
-          <button class="btn btn-ink" type="submit"><span>Change password</span></button>
+          <p class="form-ok" id="pwOk" role="status"></p>
         </form>
       </div>
     </div>

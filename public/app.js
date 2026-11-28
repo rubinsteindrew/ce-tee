@@ -2,21 +2,229 @@
    Each block only runs if its section is on the page.
    Scroll-linked motion is a pure function of scroll position, so it rewinds
    exactly when you scroll back. The footer "Motion" switch turns it down. */
+
+/* ---------- forms: one helper for every form on the site → window.CE.form ----------
+   handle(form, { rules, label, submit, done })  wires a form's submit:
+     ignores repeat submits while busy, validates on submit only (never while typing),
+     disables the submit button + sets aria-busy, swaps its label, restores on failure.
+     submit(form) may return CE.form.STAY to stay disabled (e.g. navigating away);
+     a thrown Error's message goes in the form's .form-err (or err.html, already escaped).
+   busy(form, on, label) / button(btn, fn, label)  the same busy state, by hand.
+   validate(form, rules) → [[input, msg]…]  rules = { fieldName: rule | [rules] },
+     a rule is (value, input, form) => '' or an error message. r.required(msg), r.email(), r.password().
+   setError / clearError / clearErrors / error(form, msg) / enhance(form) / focusFirst(form). */
+(() => {
+  const CE = (window.CE = window.CE || {});
+  const STAY = Object.freeze({ stay: true });
+  const busyForms = new Set(), busyBtns = new Set();
+  const textEl = (b) => b.firstElementChild || b;
+  const live = (el) => !el.disabled && el.type !== 'hidden' && !el.closest('[hidden]');
+  const TEXTY = /^(text|email|password|search|tel|url|number|date|month|week|time|datetime-local)$/;
+  const fields = (form) => [...form.elements].filter((el) => (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && TEXTY.test(el.type))) && live(el));
+
+  function setBtn(b, on, label) {
+    if (!b) return;
+    const t = textEl(b);
+    if (on) {
+      if (b.dataset.ceLabel === undefined) b.dataset.ceLabel = t.textContent;
+      if (label !== false) t.textContent = label || 'One moment…';
+      b.disabled = true; b.setAttribute('aria-busy', 'true'); busyBtns.add(b);
+    } else {
+      if (b.dataset.ceLabel !== undefined) { t.textContent = b.dataset.ceLabel; delete b.dataset.ceLabel; }
+      b.disabled = false; b.removeAttribute('aria-busy'); busyBtns.delete(b);
+    }
+  }
+  const submitBtn = (form) => form.querySelector('[type=submit]');
+  const isBusy = (form) => form.getAttribute('aria-busy') === 'true';
+  function busy(form, on, label) {
+    if (on) {
+      if (isBusy(form)) return false;
+      form.setAttribute('aria-busy', 'true'); busyForms.add(form);
+    } else { form.removeAttribute('aria-busy'); busyForms.delete(form); }
+    setBtn(submitBtn(form), on, label);
+    return true;
+  }
+  // a button that starts async work: disabled + aria-busy until fn settles (errors are re-thrown)
+  async function button(b, fn, label) {
+    if (b.getAttribute('aria-busy') === 'true') return undefined;
+    setBtn(b, true, label);
+    let keep = false;
+    try { const out = await fn(b); keep = out === STAY; return out; }
+    finally { if (!keep) setBtn(b, false); }
+  }
+  // coming back with the browser's Back button (bfcache) after a redirect: nothing should still be stuck
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    [...busyForms].forEach((f) => busy(f, false));
+    [...busyBtns].forEach((b) => setBtn(b, false));
+  });
+
+  /* errors */
+  let uid = 0;
+  function clearError(input) {
+    const f = input.closest('.field');
+    if (f) f.classList.remove('is-invalid');
+    input.removeAttribute('aria-invalid');
+    const id = input.dataset.ceErr;
+    if (!id) return;
+    const s = document.getElementById(id); if (s) s.remove();
+    const rest = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter((x) => x && x !== id).join(' ');
+    if (rest) input.setAttribute('aria-describedby', rest); else input.removeAttribute('aria-describedby');
+    delete input.dataset.ceErr;
+  }
+  function setError(input, msg) {
+    clearError(input);
+    const f = input.closest('.field');
+    if (f) f.classList.add('is-invalid');
+    input.setAttribute('aria-invalid', 'true');
+    const s = document.createElement('small');
+    s.className = 'field-err'; s.id = 'ce-err-' + (++uid); s.textContent = msg;
+    input.after(s);
+    input.dataset.ceErr = s.id;
+    input.setAttribute('aria-describedby', ((input.getAttribute('aria-describedby') || '') + ' ' + s.id).trim());
+  }
+  const errEl = (form) => form.querySelector('.form-err') || form.querySelector('[role=alert]');
+  function error(form, msg, html) {
+    const el = errEl(form); if (!el) return;
+    if (html) el.innerHTML = html; else el.textContent = msg || '';
+    form._ceSummary = false;
+  }
+  function clearErrors(form) {
+    form.querySelectorAll('[aria-invalid="true"]').forEach(clearError);
+    error(form, '');
+  }
+
+  /* validation */
+  const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;   // the server's own check
+  const r = {
+    required: (msg) => (v) => (String(v).trim() ? '' : msg || 'This is required.'),
+    email: (msg) => (v) => { const e = String(v).trim(); return !e || (EMAIL.test(e) && e.length <= 200) ? '' : msg || 'Enter a full email address, like name@example.com.'; },
+    password: () => (v) => (!v ? '' : v.length < 10 ? `Use at least 10 characters (that's ${v.length}).` : v.length > 200 ? 'That password is too long.' : ''),
+  };
+  const firstMsg = (rule, input, form) => { for (const fn of [].concat(rule)) { const m = fn(input.value, input, form); if (m) return m; } return ''; };
+  function validate(form, rules) {
+    form._ceRules = rules;
+    const bad = [];
+    for (const name of Object.keys(rules)) {
+      const input = form.elements[name];
+      if (!input || !input.tagName || !live(input)) continue;
+      const msg = firstMsg(rules[name], input, form);
+      if (msg) { setError(input, msg); bad.push([input, msg]); } else clearError(input);
+    }
+    bad.sort((a, b) => (a[0].compareDocumentPosition(b[0]) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    if (bad.length) bad[0][0].focus();
+    return bad;
+  }
+  function focusFirst(form) {
+    const list = fields(form);
+    const el = list.find((i) => !i.value) || list[0];
+    if (el) el.focus();
+    return el;
+  }
+  const submitNow = (form) => { if (form.requestSubmit) form.requestSubmit(); else { const b = submitBtn(form); if (b) b.click(); } };
+
+  // keyboard + "clear a fixed field" behaviour; safe to call more than once
+  function enhance(form) {
+    if (form._ceEnhanced) return; form._ceEnhanced = true;
+    form.addEventListener('input', (e) => {
+      const el = e.target, rules = form._ceRules;
+      if (el.getAttribute('aria-invalid') !== 'true') return;   // only ever removes errors; new ones wait for the next submit
+      if (rules && rules[el.name] && firstMsg(rules[el.name], el, form)) return;
+      clearError(el);
+      if (form._ceSummary && !form.querySelector('[aria-invalid="true"]')) error(form, '');
+    });
+    form.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing || e.defaultPrevented) return;
+      const el = e.target;
+      if (el.tagName === 'TEXTAREA') {   // Ctrl/Cmd+Enter sends from a text area; plain Enter is a new line
+        if (e.ctrlKey || e.metaKey) { e.preventDefault(); if (!isBusy(form)) submitNow(form); }
+        return;
+      }
+      if (el.tagName !== 'INPUT' || !TEXTY.test(el.type)) return;
+      const list = fields(form);
+      // nothing typed anywhere yet: just go to the first empty required field
+      if (list.every((i) => !i.value.trim())) {
+        e.preventDefault();
+        (list.find((i) => i.required) || list[0]).focus();
+        return;
+      }
+      // a "next" key moves on while a later required field is still empty
+      if (el.getAttribute('enterkeyhint') === 'next') {
+        const after = list.slice(list.indexOf(el) + 1).find((i) => i.required && !i.value);
+        if (after) { e.preventDefault(); after.focus(); }
+      }
+    });
+  }
+
+  function handle(form, opts = {}) {
+    enhance(form);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (isBusy(form)) return;
+      error(form, '');
+      const rules = typeof opts.rules === 'function' ? opts.rules(form) : opts.rules;
+      if (rules) {
+        const bad = validate(form, rules);
+        if (bad.length) {
+          if (bad.length > 1) { error(form, `Please fix the ${bad.length} marked fields.`); form._ceSummary = true; }
+          return;
+        }
+      }
+      busy(form, true, opts.label);
+      let out;
+      try { out = await opts.submit(form); }
+      catch (ex) { busy(form, false); error(form, (ex && ex.message) || 'Something went wrong. Please try again.', ex && ex.html); return; }
+      if (out === STAY) return;
+      busy(form, false);
+      if (opts.done) opts.done(form, out);
+    });
+  }
+
+  CE.form = { STAY, handle, busy, isBusy, button, validate, setError, clearError, clearErrors, error, enhance, focusFirst, rules: r };
+})();
+
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const lerp = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const x = clamp((v - a) / (b - a)); return x * x * (3 - 2 * x); };
+  // the system "reduce motion" setting counts as calm too, unless someone switched motion back on in the footer
+  let motionPref = null; try { motionPref = localStorage.getItem('ce-motion'); } catch (e) {}
+  if (motionPref !== 'full' && window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('calm');
   const calm = document.documentElement.classList.contains('calm');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const money = (n) => '$' + Number(n || 0).toLocaleString('en-US');
+  const money = (n) => { const v = Number(n || 0); return '$' + v.toLocaleString('en-US', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
   const isHome = document.body.dataset.page === 'home';
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const dates = (a, b) => {
     const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number);
     return y1 === y2 && m1 === m2 ? `${MONTHS[m1 - 1]} ${d1}–${d2}, ${y1}` : `${MONTHS[m1 - 1]} ${d1} – ${MONTHS[m2 - 1]} ${d2}, ${y2}`;
   };
+  const longDate = (s) => { const [y, m, d] = String(s || '').split('-').map(Number); return y && m && d ? `${MONTHS[m - 1]} ${d}, ${y}` : ''; };
+
+  /* ---------- skeletons: placeholder rows the same size as the real ones while lists load ----------
+     They reuse the real row/card classes, so they take the real row's size at every width. */
+  const sk = (w, h, dark) => `<i class="sk${dark ? ' sk-dark' : ''}" style="--w:${w};--h:${h}"></i>`;
+  const times = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
+  const SKEL = {
+    up: () => times(4, () => `<div class="up sk-item" aria-hidden="true">
+      <span class="up-date">${sk('56px', '2.3rem')}${sk('44px', '13px')}</span>
+      <span class="up-club">${sk('80%', '2.2rem')}${sk('50%', '14px')}</span>
+      <span class="up-course">${sk('90%', '1.2rem')}${sk('40%', '14px')}</span>
+      <span class="up-ce">${sk('36px', '2.1rem')}${sk('44px', '13px')}</span>
+      <span class="up-sk-spots">${sk('110px', '33px')}</span><span></span></div>`),
+    tcard: () => times(2, (i) => `<article class="tcard sk-item" style="--i:${i}" aria-hidden="true"><div class="tcard-in">
+      <div class="tcard-photo">${sk('70%', '4.5rem', 1)}${sk('40%', '13px', 1)}${sk('85%', '15px', 1)}</div>
+      <div class="ticket">${sk('96px', '29px')}${sk('70%', '1.5rem')}${sk('60%', '2.6rem')}${sk('100%', '38px')}${sk('100%', '38px')}
+        <div class="ticket-buy">${sk('45%', '3rem')}${sk('100%', '7px')}${sk('100%', '52px')}</div></div></div></article>`),
+    inst: () => times(2, () => `<article class="inst sk-item" aria-hidden="true"><div class="inst-photo"></div>
+      <div class="inst-body">${sk('96px', '29px')}${sk('60%', '4rem')}${sk('40%', '1.2rem')}${sk('100%', '1em')}${sk('100%', '1em')}${sk('70%', '1em')}</div></article>`),
+    pro: () => times(2, () => `<article class="pro sk-item" aria-hidden="true">${sk('104px', '29px', 1)}${sk('60%', '5rem', 1)}${sk('90%', '1.2rem', 1)}${sk('70%', '1.2rem', 1)}
+      <div class="sk-end">${sk('220px', '50px', 1)}</div></article>`),
+  };
+  const loading = (el, kind) => { if (!el) return; el.setAttribute('aria-busy', 'true'); el.innerHTML = `<span class="sr-only">Loading</span>${SKEL[kind]()}`; };
+  const fill = (el, html) => { el.innerHTML = html; el.removeAttribute('aria-busy'); };
 
   /* ---------- footer ---------- */
   const yearEl = $('#year');
@@ -53,23 +261,39 @@
       document.documentElement.classList.add('static-host');
       return null;
     });
-  meReady.then((u) => {
+  // signed-in state in the nav. The phone menu ends with the account link, then "Sign out" (signed in)
+  // or just "Sign in" (signed out). account.js calls CE.navUser(user) after signing in without a reload.
+  function navUser(u) {
     const links = $('#navLinks');
-    if (links && !isStatic) {   // the phone menu also needs a way into the account page
+    if (!links) return;
+    $$('[data-nav-extra]', links).forEach((el) => el.remove());
+    const add = (el) => { el.dataset.navExtra = ''; links.append(el); return el; };
+    if (u && u.admin) { const a = document.createElement('a'); a.href = '/admin'; a.textContent = 'Admin'; add(a); }
+    if (!isStatic) {
       const a = document.createElement('a');
       a.href = '/account'; a.className = 'menu-only'; a.textContent = u ? 'My account' : 'Sign in';
-      links.append(a);
+      if (location.pathname === '/account') a.setAttribute('aria-current', 'page');
+      add(a);
+    }
+    if (u && !isStatic) {
+      const b = add(document.createElement('button'));
+      b.type = 'button'; b.className = 'menu-only nav-out'; b.innerHTML = '<span>Sign out</span>';
+      b.addEventListener('click', () => {
+        window.CE.form.button(b, async () => {
+          const r = await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          if (!r.ok) throw new Error('fail');
+          location.href = '/';
+          return window.CE.form.STAY;   // leaving the page: stay disabled
+        }, 'Signing out…').catch(() => { b.firstElementChild.textContent = 'Sign out failed. Try again'; });
+      });
     }
     const acct = $('#navAcct');
-    if (!acct || !u) return;
-    acct.textContent = u.name.split(' ')[0];
-    acct.classList.add('in');
-    if (u.admin) {
-      const a = document.createElement('a');
-      a.href = '/admin'; a.textContent = 'Admin';
-      $('#navLinks').append(a);
-    }
-  });
+    if (!acct) return;
+    acct.textContent = u ? u.name.split(' ')[0] : 'Sign in';
+    acct.classList.toggle('in', !!u);
+  }
+  window.CE.navUser = navUser;
+  meReady.then(navUser);
 
   /* ---------- statement: words light up as you read ---------- */
   const statement = $('#statement');
@@ -151,12 +375,6 @@
   // the faint contour map behind every page (styled and animated in CSS)
   if (!$('.contours')) { const c = document.createElement('div'); c.className = 'contours'; c.setAttribute('aria-hidden', 'true'); document.body.prepend(c); }
   const hills = $$('.horizon .hill');   // home: course ridges before the night-time closer
-  // hero photo leans a little toward the pointer (eased, desktop pointers only)
-  const heroEl = $('#hero'), lean = { x: 0, y: 0, tx: 0, ty: 0 };
-  if (heroEl && !calm && matchMedia('(pointer: fine)').matches) {
-    heroEl.addEventListener('pointermove', (e) => { const r = heroEl.getBoundingClientRect(); lean.tx = (e.clientX - r.left) / r.width * 2 - 1; lean.ty = (e.clientY - r.top) / r.height * 2 - 1; });
-    heroEl.addEventListener('pointerleave', () => { lean.tx = lean.ty = 0; });
-  }
   const attrs = (el, a) => { for (const k in a) el.setAttribute(k, typeof a[k] === 'number' ? a[k].toFixed(1) : a[k]); };
   const marquees = $$('.marquee-row').map((row) => ({ el: row.firstElementChild, dir: +row.dataset.dir, half: 1 }));
   const strips = $$('.strip-row').map((el) => ({ el, dir: +el.dataset.dir }));
@@ -192,10 +410,6 @@
     }
     if (stampEls.length) { const rot = (y * 0.11 + secs * 7).toFixed(2) + 'deg'; for (const s of stampEls) s.style.setProperty('--rot', rot); }
 
-    if (heroEl && Math.abs(lean.tx - lean.x) + Math.abs(lean.ty - lean.y) > 0.002) {
-      lean.x += (lean.tx - lean.x) * 0.07; lean.y += (lean.ty - lean.y) * 0.07;
-      heroEl.style.setProperty('--mx', lean.x.toFixed(3)); heroEl.style.setProperty('--my', lean.y.toFixed(3));
-    }
     if (y !== lastY || dirty) {
       lastY = y; dirty = false;
       if (hills.length) {   // the course layers settle into place as the horizon scrolls up into view
@@ -342,7 +556,7 @@
         <p class="pro-blurb">Trips for other licensed professions are in the works. Each one will get its own courses and instructors, listed here as it opens.</p>
       </article>`);
     proGrid.classList.toggle('many', cards.length > 2);
-    proGrid.innerHTML = cards.join('');
+    fill(proGrid, cards.join(''));
     watch(proGrid);
   }
 
@@ -373,8 +587,8 @@
   function renderInstructors(upcoming) {
     Promise.all([fetch('/instructors.json').then((r) => r.json()), industriesReady]).then(([all, inds]) => {
       const people = all.filter((p) => !FOR || industryOf(p) === FOR);
-      if (!people.length) { instList.innerHTML = `<p class="empty">${FOR ? 'Instructors for this profession will be posted here.' : 'Instructors for the next season will be posted here.'}</p>`; return; }
-      instList.innerHTML = people.map((p) => {
+      if (!people.length) { fill(instList, `<p class="empty">${FOR ? 'Instructors for this profession will be posted here.' : 'Instructors for the next season will be posted here.'}</p>`); return; }
+      fill(instList, people.map((p) => {
         const teaching = upcoming.filter((t) => slugify(t.instructor) === slugify(p.name));
         const ini = (p.name.replace(/^dr\.?\s+/i, '').match(/\b[A-Z]/g) || ['?']).slice(0, 2).join('');
         return `
@@ -393,12 +607,12 @@
               <li><a href="/trips#trip-${esc(t.id)}"><b>${esc(t.courseTitle)}</b><span>${esc(t.club || t.name)} · ${esc(dates(t.startDate, t.endDate))} · ${esc(t.credits)} CE hours</span></a></li>`).join('')}</ul></div>` : ''}
           </div>
         </article>`;
-      }).join('');
+      }).join(''));
       watch(instList);
       kick();
       const target = location.hash && document.getElementById(location.hash.slice(1));
       if (target) scrollTo({ top: target.getBoundingClientRect().top + scrollY - 100, behavior: 'instant' });
-    }).catch(() => { instList.innerHTML = '<p class="empty">The instructor list could not be loaded. Please refresh.</p>'; });
+    }).catch(() => { fill(instList, '<p class="empty">The instructor list could not be loaded. Please refresh.</p>'); });
   }
 
   const stamp = (t, i) => `
@@ -446,7 +660,7 @@
             <div class="ticket-price"><b>${money(t.price)}</b><span>per person: stay, golf, food,<br>drinks and CE. Travel not included.${t.deposit > 0 ? `<br>${money(t.deposit)} deposit` : ''}</span></div>
             <div class="meter"><i data-w="${pct}"></i></div>
             <p class="meter-l"><span>${esc(t.booked)} of ${esc(t.capacity)} taken</span><span class="${few ? 'few' : ''}">${out ? 'Full' : few ? `Only ${t.spotsLeft} left` : `${t.spotsLeft} open`}</span></p>
-            <button class="btn btn-flag btn-wide" data-reserve="${esc(t.id)}" ${out ? 'disabled' : ''}><span>${out ? 'Sold out' : t.deposit > 0 ? 'Reserve with deposit' : 'Reserve a spot'}</span></button>
+            <button class="btn btn-flag btn-wide" type="button" data-reserve="${esc(t.id)}" ${out ? 'disabled' : ''}><span>${out ? 'Sold out' : t.deposit > 0 ? 'Reserve with deposit' : 'Reserve a spot'}</span></button>
           </div>
         </div>
       </div>
@@ -454,6 +668,7 @@
   };
 
   if (upList || catalog || list || instList || proGrid) {
+    loading(upList, 'up'); loading(list, 'tcard'); loading(instList, 'inst'); loading(proGrid, 'pro');
     const visibleTrips = (all) => all.filter((t) => t.status === 'published' || t.status === 'soldout').map((t) => {
       const spotsLeft = Math.max(0, (t.capacity || 0) - (t.booked || 0));
       return { ...t, spotsLeft, status: t.status === 'soldout' || spotsLeft === 0 ? 'soldout' : 'published' };
@@ -465,14 +680,14 @@
       const today = new Date().toISOString().slice(0, 10);
       const upcoming = trips.filter((t) => t.endDate >= today);
       if (upList) {
-        upList.innerHTML = upcoming.length ? upcoming.slice(0, 6).map(upHtml).join('') : '<p class="empty">New dates are being set. Check back soon.</p>';
+        fill(upList, upcoming.length ? upcoming.slice(0, 6).map(upHtml).join('') : '<p class="empty">New dates are being set. Check back soon.</p>');
         watch(upList);
       }
       if (catalog) catalog.innerHTML = upcoming.filter((t) => t.courseTitle).map(courseHtml).join('') || '<p class="ce-fine">Courses for the next season will be posted here.</p>';
       industriesReady.then((inds) => { renderFilter(inds); renderPros(inds, upcoming); kick(); });
       if (list) industriesReady.then((inds) => {   // cards wait for the industry names their tags show
         const shown = FOR ? upcoming.filter((t) => industryOf(t) === FOR) : upcoming;
-        list.innerHTML = shown.length ? shown.map((t, i) => tripHtml(t, i, shown.length, inds)).join('') : `<p class="empty">${FOR ? 'No trips for this profession yet. Check back soon.' : 'New dates are being set. Check back soon.'}</p>`;
+        fill(list, shown.length ? shown.map((t, i) => tripHtml(t, i, shown.length, inds)).join('') : `<p class="empty">${FOR ? 'No trips for this profession yet. Check back soon.' : 'New dates are being set. Check back soon.'}</p>`);
         cards = $$('.tcard', list).map((el) => ({ el, inner: $('.tcard-in', el), img: $('.tcard-photo img:not(.tcard-logo)', el) || el }));
         cards.forEach((c) => io.observe(c.el));
         stampEls = $$('.stamp-spin');
@@ -485,8 +700,10 @@
       kick();
     }).catch(() => {
       const msg = '<p class="empty">The schedule could not be loaded. Please refresh.</p>';
-      if (upList) upList.innerHTML = msg;
-      if (list) list.innerHTML = msg;
+      if (upList) fill(upList, msg);
+      if (list) fill(list, msg);
+      if (instList) fill(instList, '<p class="empty">The instructor list could not be loaded. Please refresh.</p>');
+      if (proGrid) industriesReady.then((inds) => renderPros(inds, []));
     });
   }
 
@@ -523,9 +740,22 @@
   /* ---------- reserve dialog (trips page) ---------- */
   const dlg = $('#reserve');
   if (dlg && list) {
-    const form = $('#reserveForm'), err = $('#reserveError'), submit = $('#reserveSubmit'), gate = $('#reserveGate');
+    const form = $('#reserveForm'), err = $('#reserveError'), gate = $('#reserveGate'), CE = window.CE;
     let current = null, opener = null;
-    const total = () => { $('#reserveTotal').textContent = money(current.deposit * +form.spots.value); };
+    const planOf = () => (current && current.payInFull && form.plan.value === 'full' ? 'full' : 'deposit');
+    // every number in the dialog follows the spot count and the plan at once (no server round trip)
+    const total = () => {
+      const n = +form.spots.value, dep = current.deposit * n, all = current.price * n, bal = Math.max(0, all - dep);
+      const choice = !!current.payInFull, full = planOf() === 'full';
+      $('#reservePlan').hidden = !choice;
+      $('#planDepositText').textContent = `${money(dep)} now (${money(current.deposit)} per spot), ${money(bal)} due later`;
+      $('#planFullText').textContent = `${money(all)} now`;
+      const now = choice && full ? all : dep;
+      $('#reserveTotal').textContent = money(now);
+      const when = current.balanceDueDate ? `due ${longDate(current.balanceDueDate)}` : 'due before the trip';
+      $('#reserveBalance').textContent = !choice ? '' : full ? 'Nothing left to pay later.' : `Balance ${money(bal)}, ${when}`;
+      $('#reserveSubmit').firstElementChild.textContent = !choice ? `Pay ${money(now)}` : full ? `Pay ${money(now)} in full` : `Pay ${money(now)} deposit`;
+    };
     list.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-reserve]');
       if (!b) return;
@@ -547,30 +777,35 @@
         $('#reserveWho').textContent = `${u.name} · ${u.email}`;
         [...form.spots.options].forEach((o) => { o.disabled = +o.value > current.spotsLeft; });
         form.spots.value = '1';
+        form.querySelector('input[name=plan][value=deposit]').checked = true;
         err.textContent = '';
         $('#reserveFine').textContent = payments === 'live'
-          ? "You'll be taken to Stripe to pay the deposit securely."
+          ? "You'll pay on Stripe's secure page."
           : 'Preview mode: payments are not connected yet, so no card will be charged.';
         total();
       }
       dlg.showModal();
     });
     form.spots.addEventListener('change', total);
+    form.spots.addEventListener('input', total);
+    form.addEventListener('change', (e) => { if (e.target.name === 'plan') total(); });
     dlg.addEventListener('close', () => { if (opener) opener.focus(); });
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      err.textContent = '';
-      submit.disabled = true; submit.firstElementChild.textContent = 'One moment…';
-      try {
-        const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tripId: current.id, spots: +form.spots.value }) });
-        const data = await r.json();
-        if (!r.ok) throw new Error(data.error || 'Something went wrong.');
+    // busy state, double-submit guard and error display come from CE.form (top of this file)
+    CE.form.handle(form, {
+      label: 'One moment…',
+      submit: async () => {
+        const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tripId: current.id, spots: +form.spots.value, plan: planOf() }) });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.url) {
+          const ex = new Error(data.error || 'Something went wrong. Please try again.');
+          if (r.status === 403 && data.code === 'verify-email') ex.html = `${esc(ex.message)} <a href="/account">Go to your account</a>`;
+          else if (r.status === 401) ex.html = `${esc(ex.message)} <a href="/account?next=${encodeURIComponent(`/trips#trip-${current.id}`)}">Sign in again</a>`;
+          throw ex;
+        }
         location.href = data.url;
-      } catch (ex) {
-        err.textContent = ex.message;
-        submit.disabled = false; submit.firstElementChild.textContent = 'Continue to secure payment';
-      }
+        return CE.form.STAY;   // leaving for Stripe: stay disabled
+      },
     });
   }
 })();

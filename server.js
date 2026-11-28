@@ -31,12 +31,17 @@ const RESEND_API_KEY = env('RESEND_API_KEY');
 const MAIL_FROM = env('MAIL_FROM', 'CE & Tee <support@' + ADMIN_DOMAIN + '>');
 const STRIPE_SECRET_KEY = env('STRIPE_SECRET_KEY');
 const STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET');
+// Stripe Tax: off until registrations and the origin address are set up in the Stripe dashboard.
+const STRIPE_TAX = /^(1|on|true|yes)$/i.test(env('STRIPE_TAX'));
+const STRIPE_TAX_CODE = env('STRIPE_TAX_CODE');   // e.g. a txcd_ code from Stripe's tax code list; empty = account default
 const SITE_URL = env('SITE_URL').replace(/\/$/, '');
 const GOOGLE_CLIENT_ID = env('GOOGLE_CLIENT_ID');
 const GOOGLE_CLIENT_SECRET = env('GOOGLE_CLIENT_SECRET');
 const SESSION_DAYS = 30;
 // Deposit per spot, in dollars. A trip can set its own; one left at 0 uses this.
 const DEFAULT_DEPOSIT = Number(env('DEFAULT_DEPOSIT')) || 1000;
+// After a deposit, the rest is due this many days before the trip starts (a trip can set its own date instead).
+const BALANCE_DUE_DAYS = Number(env('BALANCE_DUE_DAYS')) || 45;
 
 if (!SESSION_SECRET || SESSION_SECRET.length < 32) {
   console.error('SESSION_SECRET is missing or too short. Set a long random value in .env or the environment.');
@@ -50,6 +55,8 @@ const FILES = {
   users: path.join(DATA, 'users.json'),
   reservations: path.join(DATA, 'reservations.json'),
   tokens: path.join(DATA, 'tokens.json'),
+  holds: path.join(DATA, 'holds.json'),   // spots held while someone is on the Stripe checkout page
+  feedback: path.join(DATA, 'feedback.json'),   // post-trip star ratings and comments
 };
 // photos and logos uploaded from the admin desk live beside the data (on Render, the persistent disk),
 // so a redeploy of the code never wipes them. Served at /uploads/<file>.
@@ -75,7 +82,7 @@ const TRIP_FIELDS = {
   name: 'string', club: 'string', location: 'string', startDate: 'string', endDate: 'string', image: 'string',
   tagline: 'string', blurb: 'string', itinerary: 'string', travel: 'string', architect: 'string', style: 'string', golf: 'string', lodging: 'string',
   courseCode: 'string', courseTitle: 'string', courseFormat: 'string', courseSummary: 'string', courseTopics: 'string',
-  instructor: 'string', status: 'string', industry: 'string', logo: 'string',
+  instructor: 'string', status: 'string', industry: 'string', logo: 'string', balanceDueDate: 'string',
   par: 'number', yards: 'number', credits: 'number', rounds: 'number',
   price: 'number', deposit: 'number', capacity: 'number', booked: 'number',
 };
@@ -93,14 +100,38 @@ function cleanTrip(input, base = {}) {
   if (!trip.name) throw new Error('A trip needs an event name.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(trip.startDate || '') || !/^\d{4}-\d{2}-\d{2}$/.test(trip.endDate || '')) throw new Error('A trip needs a start and end date.');
   if (trip.endDate < trip.startDate) throw new Error('The last day is before the first day.');
+  if (trip.balanceDueDate && !/^\d{4}-\d{2}-\d{2}$/.test(trip.balanceDueDate)) throw new Error('The balance due date must be a date.');
+  if (trip.balanceDueDate > trip.startDate) throw new Error('The balance due date is after the trip starts.');
   if (trip.image && !new RegExp(`^(${IMG_PATH})$`).test(trip.image)) throw new Error('The photo must be from the library, an upload or an https:// link.');
   if (trip.logo && !new RegExp(`^(${IMG_PATH})$`).test(trip.logo)) throw new Error('The club logo must be from the logo list, an upload or an https:// link.');
   return trip;
 }
 const visible = (t) => t.status === 'published' || t.status === 'soldout';
-const publicTrip = (t) => {
-  const spotsLeft = Math.max(0, (t.capacity || 0) - (t.booked || 0));
-  return { ...t, deposit: t.deposit > 0 ? t.deposit : DEFAULT_DEPOSIT, spotsLeft, status: t.status === 'soldout' || spotsLeft === 0 ? 'soldout' : 'published' };
+// A hold reserves spots for the life of a Stripe Checkout session so two people can't pay for the last spot.
+const activeHolds = () => read('holds').filter((h) => h.exp > Date.now());
+const heldSpots = (tripId, holds) => holds.filter((h) => h.tripId === tripId).reduce((n, h) => n + h.spots, 0);
+function releaseHolds(match) {
+  const holds = read('holds');
+  const keep = holds.filter((h) => h.exp > Date.now() && !match(h));
+  if (keep.length !== holds.length) write('holds', keep);
+}
+// What a spot costs: price is the whole amount per person; the deposit never exceeds it.
+// A trip with no price set is deposit-only (total = deposit).
+function tripMoney(t) {
+  const price = t.price > 0 ? t.price : 0;
+  const base = t.deposit > 0 ? t.deposit : DEFAULT_DEPOSIT;
+  const deposit = price ? Math.min(base, price) : base;
+  return { price: price || deposit, deposit, payInFull: price > deposit };
+}
+// The balance due date: the trip's own, or BALANCE_DUE_DAYS before it starts. '' once it has passed
+// (someone booking inside that window is shown "due before the trip" and invoiced with a short due date).
+function balanceDue(t) {
+  const d = t.balanceDueDate || (t.startDate ? new Date(Date.parse(t.startDate + 'T00:00:00Z') - BALANCE_DUE_DAYS * 864e5).toISOString().slice(0, 10) : '');
+  return d && d >= new Date().toISOString().slice(0, 10) ? d : '';
+}
+const publicTrip = (t, holds = activeHolds()) => {
+  const spotsLeft = Math.max(0, (t.capacity || 0) - (t.booked || 0) - heldSpots(t.id, holds));
+  return { ...t, ...tripMoney(t), balanceDueDate: balanceDue(t), spotsLeft, status: t.status === 'soldout' || spotsLeft === 0 ? 'soldout' : 'published' };
 };
 
 // ---- accounts --------------------------------------------------------------
@@ -148,20 +179,137 @@ function useToken(raw, type) {
   return t.userId;
 }
 
-async function sendMail(to, subject, text) {
+// Local development without an email service: emails are kept in a small in-memory outbox you can read at
+// /dev/outbox. Only when RESEND_API_KEY and SITE_URL are both unset (never on the live site) and only to
+// requests from this computer, so nobody can read someone else's confirmation link.
+const DEV_MAIL = !RESEND_API_KEY && !SITE_URL;
+const outbox = [];
+const isLocal = (req) => !req.headers['x-forwarded-for'] && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+// ---- branded email --------------------------------------------------------------
+// Email clients ignore most modern CSS, so this is table layout with inline styles and hex colors
+// (Navy #162644, Cloud Gray #B5CEE6 and tints, Alpenglow #F57E6F for the button only). Images must be
+// absolute URLs on the public site.
+const EMAIL_ASSETS = SITE_URL || 'https://ce-tee.com';
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function brandedEmail({ preheader, heading, greeting, paras = [], button, stars, note }) {
+  const starText = stars ? [1, 2, 3, 4, 5].map((n) => `${n} star${n > 1 ? 's' : ''}: ${stars(n)}`).join('\n') : '';
+  const text = [greeting, '', ...paras.flatMap((p) => [p, '']), starText, button ? `${button.label}: ${button.url}` : '', '', note || '', '', '— CE & Tee', EMAIL_ASSETS.replace(/^https?:\/\//, '')].join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // five tappable stars, each a link that opens the feedback page with that rating picked (44px+ targets)
+  const starRow = stars ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 8px;"><tr>${[1, 2, 3, 4, 5].map((n) => `<td style="padding:0 6px 0 0;">
+<a href="${escHtml(stars(n))}" title="${n} out of 5" style="display:block;width:48px;height:48px;line-height:46px;text-align:center;font-size:30px;color:#F57E6F;text-decoration:none;border:1px solid #c5d5e6;border-radius:8px;background:#eef3f9;">&#9733;</a>
+<div style="${"font-family:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;"}font-size:13px;line-height:1.6;color:#46597a;text-align:center;">${n}</div></td>`).join('')}</tr></table>
+<p style="margin:0 0 16px;font-family:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;color:#46597a;">1 = poor, 5 = excellent. Tap a star; you can add a comment on the next page.</p>` : '';
+  // IBM Plex Sans where the email app loads web fonts (Apple Mail, iOS), clean system sans elsewhere (Gmail, Outlook).
+  // The logo + wordmark is one image (public/img/email-header.png) so it looks the same everywhere.
+  const font = "font-family:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;";
+  const head = "font-family:'Big Shoulders Display','Arial Narrow',Arial,sans-serif;";   // only for the header's alt text
+  const p = (s) => `<p style="margin:0 0 16px;${font}font-size:16px;line-height:1.55;color:#162644;">${escHtml(s)}</p>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&amp;display=swap" rel="stylesheet"><title>${escHtml(heading)}</title></head>
+<body style="margin:0;padding:0;background:#eef3f9;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escHtml(preheader || '')}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef3f9;"><tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+<tr><td style="padding:0 4px 18px;"><a href="${EMAIL_ASSETS}" style="text-decoration:none;">
+<img src="${EMAIL_ASSETS}/img/email-header.png" width="150" height="48" alt="CE &amp; Tee" style="display:block;border:0;width:150px;height:48px;${head}font-size:24px;font-weight:800;color:#162644;"></a></td></tr>
+<tr><td style="background:#ffffff;border:1px solid #c5d5e6;border-radius:8px;padding:32px 28px;">
+<h1 style="margin:0 0 16px;${font}font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-.01em;color:#162644;">${escHtml(heading)}</h1>
+${greeting ? p(greeting) : ''}${paras.map(p).join('')}${starRow}
+${button ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px;"><tr><td style="background:#F57E6F;border-radius:8px;">
+<a href="${escHtml(button.url)}" style="display:inline-block;padding:14px 24px;${font}font-size:16px;font-weight:700;color:#162644;text-decoration:none;border-radius:8px;">${escHtml(button.label)}</a></td></tr></table>
+<p style="margin:0 0 16px;${font}font-size:14px;line-height:1.5;color:#46597a;">Button not working? Paste this into your browser:<br><a href="${escHtml(button.url)}" style="color:#b13a2c;word-break:break-all;">${escHtml(button.url)}</a></p>` : ''}
+${note ? `<p style="margin:0;${font}font-size:14px;line-height:1.5;color:#46597a;">${escHtml(note)}</p>` : ''}
+</td></tr>
+<tr><td style="padding:18px 4px 0;${font}font-size:13px;line-height:1.5;color:#46597a;">CE &amp; Tee · Golf by day. CE by night.<br><a href="${EMAIL_ASSETS}" style="color:#46597a;">${escHtml(EMAIL_ASSETS.replace(/^https?:\/\//, ''))}</a></td></tr>
+</table></td></tr></table></body></html>`;
+  return { text, html };
+}
+
+async function sendMail(to, subject, content) {
+  const { text, html } = typeof content === 'string' ? { text: content } : content;
   if (!RESEND_API_KEY) {
     console.log(`\n--- email (not sent: RESEND_API_KEY is not set) ---\nTo: ${to}\nSubject: ${subject}\n\n${text}\n---------------------------------------------------\n`);
+    if (DEV_MAIL) { outbox.unshift({ to, subject, text, at: new Date().toISOString() }); outbox.length = Math.min(outbox.length, 25); }
     return;
   }
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, text }),
+    body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, text, ...(html ? { html } : {}) }),
   });
   if (!r.ok) console.error('Email failed:', r.status, await r.text().catch(() => ''));
 }
-const sendVerify = (req, u) => sendMail(u.email, 'Confirm your CE & Tee account',
-  `Hi ${u.name.split(' ')[0]},\n\nConfirm your email to finish setting up your CE & Tee account:\n\n${baseUrl(req)}/account?verify=${issueToken(u.id, 'verify', 48)}\n\nThis link works for 48 hours. If you didn't sign up, you can ignore this email.`);
+const verifyEmail = (u, url) => brandedEmail({
+  preheader: 'One click to finish setting up your account.',
+  heading: 'Confirm your email', greeting: `Hi ${u.name.split(' ')[0]},`,
+  paras: ['Confirm your email to finish setting up your CE & Tee account. You’ll need this before reserving a trip.'],
+  button: { label: 'Confirm email', url },
+  note: 'This link works for 48 hours. If you didn’t sign up, you can ignore this email.',
+});
+const resetEmail = (u, url) => brandedEmail({
+  preheader: 'Choose a new password for your account.',
+  heading: 'Reset your password', greeting: `Hi ${u.name.split(' ')[0]},`,
+  paras: ['Use the button below to choose a new password.'],
+  button: { label: 'Choose a new password', url },
+  note: 'This link works for one hour. If you didn’t ask for this, you can ignore this email; your password won’t change.',
+});
+// ---- post-trip feedback (CSAT) ---------------------------------------------------
+// The day after a trip ends, each guest gets one email with five star links. A link carries a signed token for
+// that reservation, so no sign-in is needed and nobody can rate someone else's trip.
+const surveyToken = (reservationId) => `${reservationId}.${sign('survey:' + reservationId).slice(0, 32)}`;
+function readSurveyToken(t) {
+  const [id, sig] = String(t || '').split('.');
+  return id && sig && safeEqual(sig, sign('survey:' + id).slice(0, 32)) ? id : '';
+}
+const siteBase = () => SITE_URL || `http://localhost:${PORT}`;
+const surveyEmail = (r, t) => {
+  const link = (n) => `${siteBase()}/feedback?t=${surveyToken(r.id)}${n ? '&r=' + n : ''}`;
+  return brandedEmail({
+    preheader: 'Two seconds: tap a star.',
+    heading: `How was the ${t.name}?`, greeting: `Hi ${String(r.name || '').split(' ')[0] || 'there'},`,
+    paras: [`Thanks for joining us${t.club ? ' at ' + t.club : ''}. How would you rate the trip overall?`],
+    stars: link,
+    note: 'Your answer goes straight to the CE & Tee team and helps us plan the next trip.',
+  });
+};
+// Send the feedback email to everyone on a trip who hasn't had it (or everyone, with resend). One per email address.
+async function sendSurveys(tripId, { resend = false } = {}) {
+  const trips = read('trips'), t = trips.find((x) => x.id === tripId);
+  if (!t) throw new Error('Trip not found.');
+  const reservations = read('reservations');
+  const guests = reservations.filter((r) => r.tripId === tripId && r.status !== 'refunded' && r.email && (resend || !r.surveySentAt));
+  const seen = new Set(); let sent = 0;
+  for (const r of guests) {
+    if (seen.has(r.email)) continue;
+    seen.add(r.email);
+    await sendMail(r.email, `How was the ${t.name}? (one tap)`, surveyEmail(r, t));
+    sent++;
+  }
+  const now = new Date().toISOString();
+  for (const r of reservations) if (r.tripId === tripId && seen.has(r.email)) r.surveySentAt = now;
+  write('reservations', reservations);
+  if (sent) { const all = read('trips'), tt = all.find((x) => x.id === tripId); tt.surveySentAt = now; write('trips', all); }
+  return sent;
+}
+// Hourly: send the morning after a trip's last day (from 15:00 UTC, about 9–10am US Central), for trips that ended
+// within the last week, so the first run on a new server never emails guests from old trips.
+async function surveyTick() {
+  const now = new Date(), today = now.toISOString().slice(0, 10);
+  for (const t of read('trips')) {
+    if (!t.endDate || t.endDate >= today) continue;
+    const daysSince = Math.round((Date.parse(today) - Date.parse(t.endDate)) / 864e5);
+    if (daysSince > 7 || (daysSince === 1 && now.getUTCHours() < 15)) continue;
+    if (read('reservations').some((r) => r.tripId === t.id && r.status !== 'refunded' && !r.surveySentAt)) {
+      try { const n = await sendSurveys(t.id); if (n) console.log(`Feedback email sent to ${n} guest(s) of ${t.name}`); }
+      catch (e) { console.error('Feedback email failed:', e.message); }
+    }
+  }
+  // keep balance invoices' due dates in step with the rule and each trip's dates
+  if (STRIPE_SECRET_KEY) for (const r of read('reservations')) {
+    if (r.balanceInvoice && r.status !== 'refunded') await ensureBalanceInvoice(r.id).catch((e) => console.error('Invoice check failed:', e.message));
+  }
+}
+
+const sendVerify = (req, u) => sendMail(u.email, 'Confirm your CE & Tee account', verifyEmail(u, `${baseUrl(req)}/account?verify=${issueToken(u.id, 'verify', 48)}`));
 
 // ---- helpers ---------------------------------------------------------------
 const send = (res, status, body, headers = {}) => {
@@ -198,14 +346,214 @@ function limited(req, key, max = 10, windowMs = 15 * 60_000) {
 }
 setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (h.reset < now) hits.delete(k); }, 60_000).unref();
 
+// ---- reservations and their payments -------------------------------------------
+// A reservation: { tripId, spots, price (per spot, when booked), total, status, payments: [...] }
+//   status: 'paid' (money taken), 'demo' (preview mode, no card) or 'refunded' (everything given back)
+//   payment: { session, paymentIntent, amount, kind: 'deposit' | 'full' | 'balance', at, refunded, demo }
+// Paid and balance are always worked out from the payments, never stored, so they can't drift.
+// Rows saved before payments existed (one deposit, no list) are read as a single deposit payment.
+function paymentsOf(r) {
+  if (Array.isArray(r.payments)) return r.payments;
+  return [{ session: r.stripeSession || '', paymentIntent: r.paymentIntent || '', amount: r.deposit || 0, kind: 'deposit',
+    at: r.createdAt, refunded: r.status === 'refunded' ? r.deposit || 0 : 0, demo: !!r.demo }];
+}
+function ledger(r, trips) {
+  const payments = paymentsOf(r);
+  const t = trips && trips.find((x) => x.id === r.tripId);
+  const total = r.total > 0 ? r.total : t ? tripMoney(t).price * r.spots : payments.reduce((n, p) => n + p.amount, 0);
+  const charged = payments.reduce((n, p) => n + p.amount, 0);
+  const paid = Math.max(0, charged - payments.reduce((n, p) => n + (p.refunded || 0), 0));   // net of refunds
+  // a refund is treated as a discount or cancellation, never as money owed again
+  const balance = r.status === 'refunded' ? 0 : Math.max(0, Math.round((total - charged) * 100) / 100);
+  return { total, paid, balance, paidInFull: r.status !== 'refunded' && balance === 0, balanceDueDate: (t && balanceDue(t)) || (r.balanceInvoice && r.balanceInvoice.due) || '',
+    payments: payments.map((p) => ({ amount: p.amount, kind: p.kind, at: p.at, refunded: p.refunded || 0 })) };
+}
+// match by email only once the member has proved they own it, so nobody can sign up with
+// someone else's address and see (or pay toward) that person's bookings
+const ownedBy = (me) => (r) => r.userId === me.id || (me.verified && r.email === me.email);
+const hasSession = (reservations, id) => !!id && reservations.some((r) => r.stripeSession === id || paymentsOf(r).some((p) => p.session === id));
+
 function recordReservation(entry) {
   const reservations = read('reservations');
-  if (entry.stripeSession && reservations.some((r) => r.stripeSession === entry.stripeSession)) return;
-  reservations.push({ id: crypto.randomUUID(), createdAt: new Date().toISOString(), ...entry });
+  if (hasSession(reservations, entry.stripeSession)) return false;
+  reservations.push({ id: crypto.randomUUID(), createdAt: new Date().toISOString(), status: entry.demo ? 'demo' : 'paid', ...entry });
   write('reservations', reservations);
   const trips = read('trips');
   const trip = trips.find((t) => t.id === entry.tripId);
   if (trip) { trip.booked = (trip.booked || 0) + entry.spots; write('trips', trips); }
+  return true;
+}
+
+// ---- Stripe (REST API over fetch; no SDK) ---------------------------------------
+const STRIPE_VERSION = '2024-06-20';   // pinned so a Stripe-side default change can't alter responses
+const STRIPE_MODE = !STRIPE_SECRET_KEY ? 'demo' : STRIPE_SECRET_KEY.startsWith('sk_live_') || STRIPE_SECRET_KEY.startsWith('rk_live_') ? 'live' : 'test';
+async function stripe(method, pathname, params, idempotencyKey) {
+  const headers = { Authorization: `Bearer ${STRIPE_SECRET_KEY}`, 'Stripe-Version': STRIPE_VERSION };
+  if (params) headers['Content-Type'] = 'application/x-www-form-urlencoded';
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+  const r = await fetch('https://api.stripe.com/v1' + pathname, { method, headers, body: params ? new URLSearchParams(params) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error((data.error && data.error.message) || `Stripe responded ${r.status}`);
+    e.code = data.error && data.error.code; e.status = r.status;
+    throw e;
+  }
+  return data;
+}
+const idOf = (v) => (typeof v === 'string' ? v : (v && v.id) || '');
+
+// Every member who pays gets one Stripe Customer, stored on their account, so receipts,
+// refunds and payment history in the Stripe dashboard line up with the account.
+async function stripeCustomer(user, fresh = false) {
+  if (user.stripeCustomerId && !fresh) return user.stripeCustomerId;
+  const c = await stripe('POST', '/customers', { email: user.email, name: user.name, 'metadata[userId]': user.id },
+    `customer-${user.id}-${crypto.createHash('sha256').update(user.email + '|' + user.name).digest('hex').slice(0, 12)}${fresh ? '-' + Date.now() : ''}`);
+  const users = read('users'), u = users.find((x) => x.id === user.id);
+  if (u) { u.stripeCustomerId = c.id; write('users', users); }
+  user.stripeCustomerId = c.id;
+  return c.id;
+}
+
+// Add a balance payment to an existing reservation (idempotent by session).
+function addPayment(reservationId, payment) {
+  const reservations = read('reservations');
+  const r = reservations.find((x) => x.id === reservationId);
+  if (!r || (payment.session && hasSession(reservations, payment.session))) return false;
+  r.payments = [...paymentsOf(r), payment];
+  write('reservations', reservations);
+  return true;
+}
+
+// Turn a paid Checkout Session into a reservation or a balance payment.
+// Safe to call more than once (webhook + return page); returns whether the session is paid.
+function finalizeCheckout(s) {
+  const md = s.metadata || {};
+  if (!['paid', 'no_payment_required'].includes(s.payment_status)) return false;
+  // amounts are kept before tax, so paid/balance compare like with like; any tax is stored beside it
+  const sub = s.amount_subtotal != null ? s.amount_subtotal : s.amount_total || 0;
+  const payment = { session: s.id, paymentIntent: idOf(s.payment_intent), amount: sub / 100, tax: ((s.amount_total || 0) - sub) / 100, kind: md.kind || 'deposit', at: new Date().toISOString(), refunded: 0 };
+  if (md.kind === 'balance') {
+    if (!md.reservationId) return false;
+    addPayment(md.reservationId, payment);
+    return true;
+  }
+  if (!md.tripId) return false;
+  const spots = Number(md.spots) || 1;
+  const isNew = !hasSession(read('reservations'), s.id);
+  recordReservation({
+    tripId: md.tripId, tripName: md.tripName || '', userId: md.userId || s.client_reference_id || '', name: md.name || '',
+    email: (s.customer_details && s.customer_details.email) || s.customer_email || '',
+    spots, price: Number(md.price) || 0, total: Number(md.total) || payment.amount, currency: s.currency || 'usd',
+    deposit: payment.amount, stripeSession: s.id, paymentIntent: payment.paymentIntent, stripeCustomer: idOf(s.customer), demo: false,
+    payments: [payment],
+  });
+  releaseHolds((h) => h.session === s.id);
+  if (isNew && payment.kind === 'deposit') {   // bill the rest now, due on the balance date
+    const r = read('reservations').find((x) => x.stripeSession === s.id);
+    if (r) ensureBalanceInvoice(r.id).catch((e) => console.error('Balance invoice failed (the member can still pay from My trips):', e.message));
+  }
+  return true;
+}
+
+// A balance invoice was paid (card on Stripe's page, or marked paid in the dashboard for a check or wire).
+// Webhook payloads use the endpoint's API version, and newer versions drop invoice.payment_intent
+// (needed to match refunds), so re-read the invoice at our pinned version when it's missing.
+async function invoicePaid(inv) {
+  const md = inv.metadata || {};
+  if (md.kind !== 'balance' || !md.reservationId) return;
+  if (!('payment_intent' in inv) && STRIPE_SECRET_KEY && !inv.paid_out_of_band) {
+    try { inv = { ...inv, payment_intent: (await stripe('GET', `/invoices/${inv.id}`)).payment_intent }; }
+    catch (e) { console.error('Could not re-read paid invoice:', e.message); }
+  }
+  const sub = inv.subtotal != null ? inv.subtotal : inv.amount_paid || 0;
+  addPayment(md.reservationId, { session: inv.id, paymentIntent: idOf(inv.payment_intent), amount: sub / 100, tax: ((inv.total || 0) - sub) / 100,
+    kind: 'balance', at: new Date().toISOString(), refunded: 0, ...(inv.paid_out_of_band ? { outOfBand: true } : {}) });
+}
+
+// Stripe reports refunds per charge, with the running refunded amount. Record it on the matching payment;
+// once everything on a reservation has been refunded, it's marked refunded and its spots are freed.
+function refundPayment(paymentIntent, refundedDollars) {
+  if (!paymentIntent) return;
+  const reservations = read('reservations');
+  const r = reservations.find((x) => paymentsOf(x).some((p) => p.paymentIntent === paymentIntent));
+  if (!r) return;
+  r.payments = paymentsOf(r).map((p) => (p.paymentIntent === paymentIntent ? { ...p, refunded: Math.min(p.amount, refundedDollars) } : p));
+  const left = r.payments.reduce((n, p) => n + p.amount - (p.refunded || 0), 0);
+  const freeSpots = left <= 0 && r.status !== 'refunded';
+  if (freeSpots) Object.assign(r, { status: 'refunded', refundedAt: new Date().toISOString() });
+  write('reservations', reservations);
+  if (freeSpots) {
+    const trips = read('trips'), trip = trips.find((t) => t.id === r.tripId);
+    if (trip) { trip.booked = Math.max(0, (trip.booked || 0) - r.spots); write('trips', trips); }
+    // a cancelled booking shouldn't keep billing: void its unpaid balance invoice
+    if (r.balanceInvoice && STRIPE_SECRET_KEY) stripe('POST', `/invoices/${r.balanceInvoice.id}/void`, {}).catch(() => {});   // already paid or voided: fine
+  }
+}
+
+// ---- balance invoices (Stripe Invoicing) ----
+// After a deposit, the rest is billed as a Stripe invoice due on the trip's balance date (or the day before
+// it starts). Stripe emails it, sends reminders (Settings > Billing > Invoices) and hosts the pay page; it can
+// also be marked paid in the dashboard for a check or wire. invoice.paid records it as a balance payment.
+const unix = (ymd) => Math.floor(new Date(ymd + 'T17:00:00Z').getTime() / 1000);
+async function ensureBalanceInvoice(reservationId) {
+  if (!STRIPE_SECRET_KEY) return null;
+  const trips = read('trips');
+  let r = read('reservations').find((x) => x.id === reservationId);
+  if (!r || r.demo || r.status === 'refunded') return null;
+  const t = trips.find((x) => x.id === r.tripId) || {};
+  const dayBefore = t.startDate ? new Date(Date.parse(t.startDate + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10) : '';
+  const dueAt = [balanceDue(t), dayBefore].filter(Boolean).map(unix).find((s) => s > Date.now() / 1000 + 3600);
+  const dueDay = dueAt ? new Date(dueAt * 1000).toISOString().slice(0, 10) : '';
+  if (r.balanceInvoice && r.balanceInvoice.url) {
+    // the due date rule or the trip's date changed since this invoice was made: replace it if it's still unpaid
+    if (!dueDay || r.balanceInvoice.due === dueDay) return r.balanceInvoice;
+    const old = await stripe('GET', `/invoices/${r.balanceInvoice.id}`).catch(() => null);
+    if (old && old.status === 'paid') return r.balanceInvoice;
+    if (old && old.status === 'open') await stripe('POST', `/invoices/${old.id}/void`, {});
+    else if (old && old.status === 'draft') await stripe('DELETE', `/invoices/${old.id}`);
+    const all = read('reservations'), rr = all.find((x) => x.id === r.id);
+    delete rr.balanceInvoice; write('reservations', all);
+    r = rr;
+  }
+  const { balance } = ledger(r, trips);
+  if (balance <= 0) return null;
+  const users = read('users'), u = users.find((x) => x.id === r.userId);
+  if (!u) return null;
+  const name = t.name || r.tripName || 'your trip';
+  const customer = await stripeCustomer(u);
+  // same reservation + amount + due date = same invoice, even if two requests race
+  const key = `balance-${r.id}-${Math.round(balance * 100)}-${dueDay || 'soon'}`;
+  const inv = await stripe('POST', '/invoices', {
+    customer, collection_method: 'send_invoice', auto_advance: 'true', pending_invoice_items_behavior: 'exclude',
+    ...(dueAt ? { due_date: String(dueAt) } : { days_until_due: '3' }),
+    description: `Balance for ${name}${t.startDate ? `, ${t.startDate} to ${t.endDate}` : ''}`,
+    'metadata[kind]': 'balance', 'metadata[reservationId]': r.id, 'metadata[tripId]': r.tripId, 'metadata[userId]': u.id,
+    ...(STRIPE_TAX ? { 'automatic_tax[enabled]': 'true' } : {}),
+  }, key + '-inv');
+  await stripe('POST', '/invoiceitems', {
+    customer, invoice: inv.id, currency: 'usd', amount: String(Math.round(balance * 100)),
+    description: `Balance, ${r.spots} spot${r.spots > 1 ? 's' : ''}: ${name}${t.club ? ' at ' + t.club : ''}`,
+    ...(STRIPE_TAX_CODE ? { tax_code: STRIPE_TAX_CODE } : {}),
+  }, key + '-item');
+  let fin = await stripe('POST', `/invoices/${inv.id}/finalize`, {}, key + '-fin').catch(async (e) => {
+    if (/already been finalized|status of `open`/i.test(e.message)) return stripe('GET', `/invoices/${inv.id}`);
+    throw e;
+  });
+  if (fin.status === 'open') fin = await stripe('POST', `/invoices/${inv.id}/send`, {}, key + '-send').catch(() => fin);   // emails it
+  const reservations = read('reservations');
+  r = reservations.find((x) => x.id === reservationId);
+  r.balanceInvoice = { id: fin.id, url: fin.hosted_invoice_url, amount: balance, due: fin.due_date ? new Date(fin.due_date * 1000).toISOString().slice(0, 10) : '' };
+  write('reservations', reservations);
+  return r.balanceInvoice;
+}
+
+// Start a Stripe Checkout for one amount. Retries once with a fresh customer if the saved one was deleted in Stripe.
+async function stripeCheckout(me, build) {
+  try { return await stripe('POST', '/checkout/sessions', build(await stripeCustomer(me))); }
+  catch (e) {
+    if (e.code !== 'resource_missing') throw e;
+    return stripe('POST', '/checkout/sessions', build(await stripeCustomer(me, true)));
+  }
 }
 
 // ---- API -------------------------------------------------------------------
@@ -219,12 +567,14 @@ async function api(req, res, url) {
   }
 
   if (route === 'GET /api/trips') {
-    const trips = read('trips').filter(visible).map(publicTrip).sort((a, b) => a.startDate.localeCompare(b.startDate));
-    return send(res, 200, { trips, payments: STRIPE_SECRET_KEY ? 'live' : 'demo' });
+    const holds = activeHolds();
+    const trips = read('trips').filter(visible).map((t) => publicTrip(t, holds)).sort((a, b) => a.startDate.localeCompare(b.startDate));
+    // payments: 'live' whenever Stripe is connected (test or live key); paymentsMode tells them apart
+    return send(res, 200, { trips, payments: STRIPE_SECRET_KEY ? 'live' : 'demo', paymentsMode: STRIPE_MODE });
   }
 
   // ---- auth ----
-  if (route === 'GET /api/auth/me') return send(res, 200, { user: publicUser(currentUser(req)), google: !!(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET) });
+  if (route === 'GET /api/auth/me') return send(res, 200, { user: publicUser(currentUser(req)), google: !!(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET), devOutbox: DEV_MAIL && isLocal(req) });
 
   if (route === 'POST /api/auth/signup') {
     if (limited(req, 'signup', 8)) return send(res, 429, { error: 'Too many attempts. Try again in a few minutes.' });
@@ -332,8 +682,7 @@ async function api(req, res, url) {
     const b = await jsonBody(req) || {};
     const u = read('users').find((x) => x.email === normEmail(b.email));
     if (u) {
-      await sendMail(u.email, 'Reset your CE & Tee password',
-        `Hi ${u.name.split(' ')[0]},\n\nUse this link to choose a new password:\n\n${baseUrl(req)}/account?reset=${issueToken(u.id, 'reset', 1)}\n\nIt works for one hour. If you didn't ask for this, you can ignore this email.`);
+      await sendMail(u.email, 'Reset your CE & Tee password', resetEmail(u, `${baseUrl(req)}/account?reset=${issueToken(u.id, 'reset', 1)}`));
     }
     return send(res, 200, { ok: true });   // same answer either way, so emails can't be probed
   }
@@ -351,16 +700,72 @@ async function api(req, res, url) {
     return send(res, 200, { user: publicUser(u) }, { 'Set-Cookie': sessionCookie(req, u) });
   }
 
+  // ---- post-trip feedback (from the emailed link; no sign-in) ----
+  if (url.pathname === '/api/feedback') {
+    const b = req.method === 'POST' ? await jsonBody(req) || {} : {};
+    const rid = readSurveyToken(req.method === 'POST' ? b.t : url.searchParams.get('t'));
+    if (!rid) return send(res, 400, { error: 'That feedback link isn’t valid. Please use the link from your email.' });
+    const r = read('reservations').find((x) => x.id === rid);
+    if (!r) return send(res, 404, { error: 'We couldn’t find that trip.' });
+    const t = read('trips').find((x) => x.id === r.tripId) || {};
+    const all = read('feedback'), mine = all.find((f) => f.reservationId === rid);
+    if (req.method === 'GET') {
+      return send(res, 200, { tripName: t.name || r.tripName || '', club: t.club || '', image: t.image || '', logo: t.logo || '', firstName: String(r.name || '').split(' ')[0],
+        rating: mine ? mine.rating : 0, comment: mine ? mine.comment : '' });
+    }
+    if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed.' });
+    if (limited(req, 'feedback', 30)) return send(res, 429, { error: 'Too many attempts. Try again in a few minutes.' });
+    const rating = Math.floor(Number(b.rating));
+    if (!(rating >= 1 && rating <= 5)) return send(res, 400, { error: 'Pick from 1 to 5 stars.' });
+    const comment = String(b.comment || '').trim().slice(0, 4000);
+    const entry = { id: mine ? mine.id : crypto.randomUUID(), reservationId: rid, tripId: r.tripId, tripName: t.name || r.tripName || '', userId: r.userId || '',
+      name: r.name || '', email: r.email || '', rating, comment, at: new Date().toISOString() };
+    write('feedback', mine ? all.map((f) => (f === mine ? entry : f)) : [...all, entry]);
+    return send(res, 200, { ok: true });
+  }
+
   // ---- signed-in member ----
   if (url.pathname.startsWith('/api/account/')) {
     const me = currentUser(req);
     if (!me) return send(res, 401, { error: 'Please sign in.' });
     if (route === 'GET /api/account/reservations') {
       const trips = read('trips');
-      const mine = read('reservations').filter((r) => r.userId === me.id || r.email === me.email)
-        .map((r) => { const t = trips.find((x) => x.id === r.tripId) || {}; return { ...r, trip: { name: t.name || r.tripName, club: t.club, location: t.location, startDate: t.startDate, endDate: t.endDate, courseTitle: t.courseTitle, credits: t.credits, image: t.image, price: t.price } }; })
+      const mine = read('reservations').filter(ownedBy(me))
+        .map((r) => {
+          const t = trips.find((x) => x.id === r.tripId) || {};
+          return {
+            id: r.id, tripId: r.tripId, spots: r.spots, createdAt: r.createdAt, demo: !!r.demo, status: r.status || (r.demo ? 'demo' : 'paid'), ...ledger(r, trips),
+            trip: { name: t.name || r.tripName, club: t.club, location: t.location, startDate: t.startDate, endDate: t.endDate, courseTitle: t.courseTitle, credits: t.credits, image: t.image, price: t.price },
+          };
+        })
         .sort((a, b) => (a.trip.startDate || '').localeCompare(b.trip.startDate || ''));
       return send(res, 200, { reservations: mine });
+    }
+    // pay what's left on a reservation
+    const pay = route.match(/^POST \/api\/account\/reservations\/([0-9a-f-]{36})\/pay$/);
+    if (pay) {
+      if (limited(req, 'checkout', 20)) return send(res, 429, { error: 'Too many attempts. Try again in a few minutes.' });
+      const trips = read('trips');
+      const r = read('reservations').find((x) => x.id === pay[1] && ownedBy(me)(x));
+      if (!r) return send(res, 404, { error: 'Reservation not found.' });
+      if (r.status === 'refunded') return send(res, 409, { error: 'This reservation was refunded.' });
+      const { balance } = ledger(r, trips);
+      if (balance <= 0) return send(res, 400, { error: 'This reservation is paid in full.' });
+      const t = trips.find((x) => x.id === r.tripId) || {};
+      const name = t.name || r.tripName || 'your trip';
+      if (!STRIPE_SECRET_KEY) {
+        addPayment(r.id, { session: '', paymentIntent: '', amount: balance, kind: 'balance', at: new Date().toISOString(), refunded: 0, demo: true });
+        return send(res, 200, { url: `/reserved?demo=1&kind=balance&id=${encodeURIComponent(r.tripId)}&trip=${encodeURIComponent(name)}` });
+      }
+      // the balance is always paid through its Stripe invoice, so there's one bill and it can't be paid twice
+      try {
+        const inv = await ensureBalanceInvoice(r.id);
+        if (!inv) return send(res, 400, { error: 'There’s nothing to pay on this reservation.' });
+        return send(res, 200, { url: inv.url });
+      } catch (e) {
+        console.error('Stripe invoice error:', e.message);
+        return send(res, 502, { error: 'Payment is unavailable right now. Please try again shortly.' });
+      }
     }
     if (route === 'PUT /api/account/profile') {
       const b = await jsonBody(req) || {};
@@ -369,6 +774,10 @@ async function api(req, res, url) {
       if (b.practice !== undefined) u.practice = String(b.practice).trim().slice(0, 160);
       if (b.phone !== undefined) u.phone = String(b.phone).trim().slice(0, 40);
       write('users', users);
+      // keep the Stripe customer's name in step with the account (best effort; never blocks the save)
+      if (STRIPE_SECRET_KEY && u.stripeCustomerId && u.name !== me.name) {
+        stripe('POST', `/customers/${u.stripeCustomerId}`, { name: u.name }).catch((e) => console.error('Stripe customer update failed:', e.message));
+      }
       return send(res, 200, { user: publicUser(u) });
     }
     if (route === 'POST /api/account/password') {
@@ -384,40 +793,97 @@ async function api(req, res, url) {
     return send(res, 404, { error: 'Not found.' });
   }
 
-  // ---- deposit checkout (members only) ----
+  // ---- reserve: pay a deposit or the whole amount (members only) ----
   if (route === 'POST /api/checkout') {
     const me = currentUser(req);
     if (!me) return send(res, 401, { error: 'Please sign in to reserve.' });
+    if (!me.verified) return send(res, 403, { error: 'Please confirm your email before reserving. We sent you a link; you can send it again from your account page.', code: 'verify-email' });
+    if (limited(req, 'checkout', 20)) return send(res, 429, { error: 'Too many attempts. Try again in a few minutes.' });
     const b = await jsonBody(req) || {};
-    const trip = read('trips').filter(visible).map(publicTrip).find((t) => t.id === b.tripId);
     const spots = Math.floor(Number(b.spots));
-    if (!trip) return send(res, 404, { error: 'That trip is no longer available.' });
     if (!(spots >= 1 && spots <= 4)) return send(res, 400, { error: 'You can reserve between 1 and 4 spots.' });
-    if (spots > trip.spotsLeft) return send(res, 409, { error: trip.spotsLeft ? `Only ${trip.spotsLeft} spot(s) left on this trip.` : 'This trip is sold out.' });
+    // starting a new checkout replaces this member's earlier unfinished one for the same trip
+    const mine = (h) => h.userId === me.id && h.tripId === b.tripId;
+    const otherHolds = activeHolds().filter((h) => !mine(h));
+    const trip = read('trips').filter(visible).map((t) => publicTrip(t, otherHolds)).find((t) => t.id === b.tripId);
+    if (!trip) return send(res, 404, { error: 'That trip is no longer available.' });
+    if (spots > trip.spotsLeft) return send(res, 409, { error: trip.spotsLeft ? `Only ${trip.spotsLeft} spot${trip.spotsLeft > 1 ? 's' : ''} left on this trip.` : 'This trip is sold out.' });
+    // what's charged now: the deposit, or (when the trip has a price above its deposit) the whole amount
+    const plan = b.plan === 'full' && trip.payInFull ? 'full' : 'deposit';
+    const perSpot = plan === 'full' ? trip.price : trip.deposit;
+    const total = trip.price * spots;
 
     if (!STRIPE_SECRET_KEY) {
-      recordReservation({ tripId: trip.id, tripName: trip.name, userId: me.id, name: me.name, email: me.email, spots, deposit: trip.deposit * spots, demo: true });
-      return send(res, 200, { url: `/reserved?demo=1&trip=${encodeURIComponent(trip.name)}` });
+      const amount = perSpot * spots;
+      recordReservation({ tripId: trip.id, tripName: trip.name, userId: me.id, name: me.name, email: me.email, spots, price: trip.price, total, deposit: amount, demo: true,
+        payments: [{ session: '', paymentIntent: '', amount, kind: plan, at: new Date().toISOString(), refunded: 0, demo: true }] });
+      return send(res, 200, { url: `/reserved?demo=1&kind=${plan}&id=${encodeURIComponent(trip.id)}&trip=${encodeURIComponent(trip.name)}` });
     }
-    const form = new URLSearchParams({
+
+    const stale = activeHolds().filter(mine);
+    releaseHolds(mine);
+    for (const h of stale) stripe('POST', `/checkout/sessions/${h.session}/expire`).catch(() => {});   // already finished or expired: fine
+
+    const expiresAt = Math.floor(Date.now() / 1000) + 31 * 60;   // Stripe's minimum is 30 minutes
+    const params = (customer) => ({
       mode: 'payment',
-      customer_email: me.email,
-      success_url: `${baseUrl(req)}/reserved?trip=${encodeURIComponent(trip.name)}`,
-      cancel_url: `${baseUrl(req)}/trips`,
+      customer,
+      client_reference_id: me.id,
+      success_url: `${baseUrl(req)}/reserved?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${baseUrl(req)}/api/checkout/cancel?trip=${encodeURIComponent(trip.id)}`,
+      expires_at: String(expiresAt),
       'line_items[0][quantity]': String(spots),
       'line_items[0][price_data][currency]': 'usd',
-      'line_items[0][price_data][unit_amount]': String(Math.round(trip.deposit * 100)),
-      'line_items[0][price_data][product_data][name]': `Deposit: ${trip.name}${trip.club ? ' at ' + trip.club : ''}`,
+      'line_items[0][price_data][unit_amount]': String(Math.round(perSpot * 100)),
+      'line_items[0][price_data][product_data][name]': `${plan === 'full' ? 'Paid in full' : 'Deposit'}: ${trip.name}${trip.club ? ' at ' + trip.club : ''}`,
       'line_items[0][price_data][product_data][description]': `${trip.startDate} to ${trip.endDate} · ${trip.credits} CE credits`,
-      'metadata[tripId]': trip.id, 'metadata[tripName]': trip.name, 'metadata[spots]': String(spots),
+      ...(STRIPE_TAX ? {
+        'automatic_tax[enabled]': 'true', 'customer_update[address]': 'auto', billing_address_collection: 'required',
+        ...(STRIPE_TAX_CODE ? { 'line_items[0][price_data][product_data][tax_code]': STRIPE_TAX_CODE } : {}),
+      } : {}),
+      'metadata[kind]': plan, 'metadata[tripId]': trip.id, 'metadata[tripName]': trip.name, 'metadata[spots]': String(spots),
+      'metadata[price]': String(trip.price), 'metadata[total]': String(total),
       'metadata[userId]': me.id, 'metadata[name]': me.name,
+      // copy the booking onto the payment too, so refunds and disputes in the dashboard show what they're for
+      'payment_intent_data[description]': `${plan === 'full' ? 'Paid in full' : 'Deposit'}, ${spots} spot${spots > 1 ? 's' : ''}: ${trip.name}`,
+      'payment_intent_data[metadata][tripId]': trip.id, 'payment_intent_data[metadata][userId]': me.id, 'payment_intent_data[metadata][spots]': String(spots),
     });
-    const r = await fetch('https://api.stripe.com/v1/checkout/sessions', {
-      method: 'POST', headers: { Authorization: `Bearer ${STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form,
-    });
-    const session = await r.json();
-    if (!r.ok) { console.error('Stripe error:', session.error && session.error.message); return send(res, 502, { error: 'Checkout is unavailable right now. Please try again shortly.' }); }
+    let session;
+    try {
+      session = await stripeCheckout(me, params);
+    } catch (e) {
+      console.error('Stripe checkout error:', e.message);
+      return send(res, 502, { error: 'Checkout is unavailable right now. Please try again shortly.' });
+    }
+    const holds = activeHolds();
+    holds.push({ session: session.id, tripId: trip.id, userId: me.id, spots, exp: (session.expires_at || expiresAt) * 1000 + 5 * 60_000 });
+    write('holds', holds);
     return send(res, 200, { url: session.url });
+  }
+
+  // Stripe sends people here when they press back on the checkout page: free their held spots.
+  if (route === 'GET /api/checkout/cancel') {
+    const me = currentUser(req), tripId = String(url.searchParams.get('trip') || '');
+    if (me && STRIPE_SECRET_KEY) {
+      const mine = (h) => h.userId === me.id && h.tripId === tripId;
+      const stale = activeHolds().filter(mine);
+      releaseHolds(mine);
+      for (const h of stale) stripe('POST', `/checkout/sessions/${h.session}/expire`).catch(() => {});
+    }
+    return redirect(res, /^[a-z0-9-]{1,80}$/.test(tripId) ? `/trips?checkout=cancelled#trip-${tripId}` : '/trips');
+  }
+
+  // The thank-you page asks here whether the payment really went through. This also records the
+  // reservation if the webhook hasn't arrived yet (or isn't set up, e.g. when testing locally).
+  if (route === 'GET /api/checkout/status') {
+    const id = String(url.searchParams.get('session_id') || '');
+    if (!STRIPE_SECRET_KEY || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(id)) return send(res, 400, { error: 'We couldn’t find that checkout.' });
+    if (limited(req, 'checkout-status', 60)) return send(res, 429, { error: 'Too many requests. Try again in a few minutes.' });
+    let s;
+    try { s = await stripe('GET', `/checkout/sessions/${id}`); } catch { return send(res, 404, { error: 'We couldn’t find that checkout.' }); }
+    const md = s.metadata || {};
+    const status = finalizeCheckout(s) ? 'paid' : s.status === 'expired' ? 'expired' : s.status === 'complete' ? 'processing' : 'open';
+    return send(res, 200, { status, kind: md.kind || 'deposit', tripId: md.tripId || '', tripName: md.tripName || '', spots: Number(md.spots) || 1, amount: (s.amount_total || 0) / 100 });
   }
 
   if (route === 'POST /api/stripe/webhook') {
@@ -429,13 +895,19 @@ async function api(req, res, url) {
     const expected = crypto.createHmac('sha256', STRIPE_WEBHOOK_SECRET).update(`${t}.${raw.toString('utf8')}`).digest('hex');
     if (!t || Math.abs(Date.now() / 1000 - Number(t)) > 300 || !sigs.some((s) => safeEqual(s, expected))) return send(res, 400, { error: 'Bad signature.' });
     let event; try { event = JSON.parse(raw.toString('utf8')); } catch { return send(res, 400, { error: 'Bad body.' }); }
-    if (event.type === 'checkout.session.completed') {
-      const s = event.data.object, md = s.metadata || {};
-      if (md.tripId) recordReservation({
-        tripId: md.tripId, tripName: md.tripName || '', userId: md.userId || '', name: md.name || '',
-        email: s.customer_email || (s.customer_details && s.customer_details.email) || '',
-        spots: Number(md.spots) || 1, deposit: (s.amount_total || 0) / 100, stripeSession: s.id, demo: false,
-      });
+    const obj = event.data && event.data.object || {};
+    switch (event.type) {
+      case 'checkout.session.completed':              // card payments arrive here already paid
+      case 'checkout.session.async_payment_succeeded': // bank debits etc. settle later
+        finalizeCheckout(obj); break;
+      case 'checkout.session.expired':
+      case 'checkout.session.async_payment_failed':
+        releaseHolds((h) => h.session === obj.id); break;
+      case 'invoice.paid':
+        await invoicePaid(obj); break;
+      case 'charge.refunded':
+        refundPayment(idOf(obj.payment_intent), (obj.amount_refunded || 0) / 100); break;   // partial or full
+      default: break;
     }
     return send(res, 200, { received: true });
   }
@@ -452,7 +924,10 @@ async function api(req, res, url) {
       const images = [...pics(path.join(PUBLIC, 'img'), '/img'), ...uploaded.filter((u) => u.includes('/photo-'))];
       const logos = [...pics(path.join(PUBLIC, 'img', 'logos'), '/img/logos'), ...uploaded.filter((u) => u.includes('/logo-'))];
       const users = read('users').map(publicUser).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      return send(res, 200, { trips: read('trips'), reservations: read('reservations'), users, images, logos, adminDomain: ADMIN_DOMAIN, payments: STRIPE_SECRET_KEY ? 'live' : 'demo' });
+      const trips = read('trips');
+      const reservations = read('reservations').map((r) => { const l = ledger(r, trips); return { ...r, status: r.status || (r.demo ? 'demo' : 'paid'), total: l.total, paid: l.paid, balance: l.balance, paidInFull: l.paidInFull, payments: paymentsOf(r) }; });
+      const feedback = read('feedback').sort((a, b) => b.at.localeCompare(a.at));
+      return send(res, 200, { trips, reservations, feedback, users, images, logos, holds: activeHolds(), adminDomain: ADMIN_DOMAIN, payments: STRIPE_SECRET_KEY ? 'live' : 'demo', paymentsMode: STRIPE_MODE });
     }
     // upload a course photo or club logo: the raw file is the request body, ?kind=photo|logo
     if (route === 'POST /api/admin/upload') {
@@ -474,6 +949,13 @@ async function api(req, res, url) {
       trip.id = id; trip.updatedBy = me.email; trip.updatedAt = new Date().toISOString();
       trips.push(trip); write('trips', trips);
       return send(res, 201, { trip });
+    }
+    // send the post-trip feedback email now (normally automatic the day after the trip)
+    const sv = route.match(/^POST \/api\/admin\/trips\/([a-z0-9-]+)\/survey$/);
+    if (sv) {
+      const b = await jsonBody(req) || {};
+      try { return send(res, 200, { sent: await sendSurveys(sv[1], { resend: !!b.resend }) }); }
+      catch (e) { return send(res, 400, { error: e.message }); }
     }
     const m = url.pathname.match(/^\/api\/admin\/trips\/([a-z0-9-]+)$/);
     if (m) {
@@ -497,6 +979,23 @@ async function api(req, res, url) {
   }
 
   return send(res, 404, { error: 'Not found.' });
+}
+
+// ---- local outbox page (development only; see DEV_MAIL) ----------------------
+function devOutbox(res) {
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const body = (t) => esc(t).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}">${u}</a>`);
+  const items = outbox.map((m) => `<article><p class="meta">${esc(new Date(m.at).toLocaleString())} · to <b>${esc(m.to)}</b></p><h2>${esc(m.subject)}</h2><pre>${body(m.text)}</pre></article>`).join('');
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' });
+  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Local outbox — CE &amp; Tee</title><style>
+html{background:#eef3f9;color:#162644;color-scheme:light;font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+body{max-width:46rem;margin:0 auto;padding:40px 20px}h1{margin:0 0 4px}p.note{margin:0 0 28px;color:#46597a}
+article{background:#f9fbfe;border:1px solid #c5d5e6;border-radius:8px;padding:18px 20px;margin-bottom:14px}
+h2{font-size:18px;margin:0 0 10px}.meta{margin:0 0 4px;font-size:14px;color:#46597a}pre{white-space:pre-wrap;font:inherit;margin:0}
+a{color:#b13a2c;word-break:break-all}a:focus-visible{outline:2px solid #F57E6F;outline-offset:2px}</style></head><body>
+<h1>Local outbox</h1><p class="note">Emails the site would have sent. This page only exists on your computer while email (Resend) isn't set up. Newest first; refresh after signing up or resetting a password.</p>
+${items || '<p>No emails yet. Sign up or ask for a password reset, then refresh.</p>'}</body></html>`);
 }
 
 // ---- static files ------------------------------------------------------------
@@ -540,6 +1039,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
     if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
+    if (url.pathname === '/dev/outbox' && DEV_MAIL && isLocal(req)) return devOutbox(res);
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (url.pathname.startsWith('/uploads/')) {   // admin uploads, from the data folder
       const name = url.pathname.slice('/uploads/'.length);
@@ -555,10 +1055,14 @@ http.createServer(async (req, res) => {
     if (!res.headersSent) send(res, 500, { error: 'Something went wrong.' });
   }
 }).listen(PORT, () => {
+  setTimeout(() => surveyTick().catch((e) => console.error(e)), 10_000);
+  setInterval(() => surveyTick().catch((e) => console.error(e)), 60 * 60_000).unref();
   console.log(`CE & Tee running at http://localhost:${PORT}`);
   console.log(`Data folder:  ${DATA}`);
   console.log(`Admins:       verified @${ADMIN_DOMAIN} accounts`);
   console.log(`Email:        ${RESEND_API_KEY ? 'sending through Resend' : 'printed here in the log (RESEND_API_KEY not set)'}`);
   console.log(`Google:       ${GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET ? 'Sign in with Google is on' : 'off (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set)'}`);
-  console.log(`Payments:     ${STRIPE_SECRET_KEY ? 'Stripe connected' : 'preview mode (STRIPE_SECRET_KEY not set)'}`);
+  console.log(`Payments:     ${STRIPE_MODE === 'demo' ? 'preview mode (STRIPE_SECRET_KEY not set)' : `Stripe ${STRIPE_MODE.toUpperCase()} mode`}`);
+  if (STRIPE_SECRET_KEY) console.log(`              Tax: ${STRIPE_TAX ? 'Stripe Tax on' + (STRIPE_TAX_CODE ? ` (${STRIPE_TAX_CODE})` : '') : 'off (STRIPE_TAX not set)'} · balances billed as Stripe invoices`);
+  if (STRIPE_SECRET_KEY && !STRIPE_WEBHOOK_SECRET) console.log('              ! STRIPE_WEBHOOK_SECRET not set: payments are still recorded when buyers return to the site,\n                but refunds, async payments and abandoned checkouts won\'t sync. Locally: stripe listen --forward-to localhost:' + PORT + '/api/stripe/webhook');
 });
