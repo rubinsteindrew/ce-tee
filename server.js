@@ -59,6 +59,7 @@ const FILES = {
   feedback: path.join(DATA, 'feedback.json'),   // post-trip star ratings and comments
   analytics: path.join(DATA, 'analytics.json'), // page views / unique visitors per day (no cookies, no IPs stored)
   activity: path.join(DATA, 'activity.json'),   // what happened on the site, newest first (for the admin desk)
+  waitlist: path.join(DATA, 'waitlist.json'),   // "tell me about the next trip" sign-ups: { email, profession, tripId, at }
 };
 // photos and logos uploaded from the admin desk live beside the data (on Render, the persistent disk),
 // so a redeploy of the code never wipes them. Served at /uploads/<file>.
@@ -130,7 +131,10 @@ const TRIP_FIELDS = {
   tagline: 'string', blurb: 'string', itinerary: 'string', travel: 'string', architect: 'string', style: 'string', golf: 'string', lodging: 'string',
   courseCode: 'string', courseTitle: 'string', courseFormat: 'string', courseSummary: 'string', courseTopics: 'string',
   instructor: 'string', status: 'string', industry: 'string', logo: 'string', balanceDueDate: 'string',
-  par: 'number', yards: 'number', credits: 'number', rounds: 'number',
+  // CE accreditation and terms: provider name, the provider's exact required statement, objectives (one per line),
+  // cancellation/refund terms in plain words, and what the price leaves out
+  provider: 'string', approval: 'string', objectives: 'string', cancellation: 'string', notIncluded: 'string',
+  par: 'number', yards: 'number', credits: 'number', rounds: 'number', ceTuition: 'number',   // ceTuition: optional $ of the price that is CE tuition
   price: 'number', deposit: 'number', capacity: 'number', booked: 'number',
 };
 const STATUSES = ['published', 'draft', 'soldout', 'archived'];
@@ -151,6 +155,8 @@ function cleanTrip(input, base = {}) {
   if (trip.balanceDueDate > trip.startDate) throw new Error('The balance due date is after the trip starts.');
   if (trip.image && !new RegExp(`^(${IMG_PATH})$`).test(trip.image)) throw new Error('The photo must be from the library, an upload or an https:// link.');
   if (trip.logo && !new RegExp(`^(${IMG_PATH})$`).test(trip.logo)) throw new Error('The club logo must be from the logo list, an upload or an https:// link.');
+  if (trip.ceTuition > 0 && trip.price > 0 && trip.ceTuition > trip.price) throw new Error('The CE tuition is more than the price.');
+  if (trip.notIncluded) trip.notIncluded = trip.notIncluded.slice(0, 300);
   return trip;
 }
 const visible = (t) => t.status === 'published' || t.status === 'soldout';
@@ -178,8 +184,83 @@ function balanceDue(t) {
 }
 const publicTrip = (t, holds = activeHolds()) => {
   const spotsLeft = Math.max(0, (t.capacity || 0) - (t.booked || 0) - heldSpots(t.id, holds));
-  return { ...t, ...tripMoney(t), balanceDueDate: balanceDue(t), spotsLeft, status: t.status === 'soldout' || spotsLeft === 0 ? 'soldout' : 'published' };
+  return { ...t, ...ceTerms(t), ...tripMoney(t), balanceDueDate: balanceDue(t), spotsLeft, status: t.status === 'soldout' || spotsLeft === 0 ? 'soldout' : 'published' };
 };
+// accreditation and terms, always present (empty when a trip doesn't have them yet; never made up)
+function ceTerms(t) {
+  return { provider: t.provider || '', approval: t.approval || '', objectives: t.objectives || '', cancellation: t.cancellation || '',
+    ceTuition: t.ceTuition > 0 ? t.ceTuition : 0, notIncluded: t.notIncluded || '' };
+}
+// "Mar 25–28, 2027", "Mar 30–Apr 2, 2027", "Dec 30, 2026–Jan 2, 2027"
+function dateRange(a, b) {
+  if (!a) return '';
+  const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = (b || a).split('-').map(Number);
+  if (y1 !== y2) return `${M[m1 - 1]} ${d1}, ${y1}–${M[m2 - 1]} ${d2}, ${y2}`;
+  if (m1 !== m2) return `${M[m1 - 1]} ${d1}–${M[m2 - 1]} ${d2}, ${y1}`;
+  return d1 === d2 ? `${M[m1 - 1]} ${d1}, ${y1}` : `${M[m1 - 1]} ${d1}–${d2}, ${y1}`;
+}
+const dollars = (n) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const tripLink = (base, id) => `${base}/trips#trip-${encodeURIComponent(id)}`;
+const calendarLink = (base, id) => `${base}/api/trips/${encodeURIComponent(id)}/calendar.ics`;
+
+// ---- calendar file (.ics) for a trip: one all-day event, DTEND is the day after the last day ----
+function tripIcs(t, base) {
+  const esc = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const ymd = (s) => s.replace(/-/g, '');
+  const after = new Date(Date.parse(t.endDate + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const desc = [t.courseTitle ? `CE course: ${t.courseTitle}${t.credits ? ` (${t.credits} CE hours)` : ''}` : '', `Trip details: ${tripLink(base, t.id)}`].filter(Boolean).join('\n');
+  // lines longer than 75 octets are folded: CRLF then a space (counted in octets, so UTF-8 like "—" isn't split)
+  const fold = (line) => {
+    const out = []; let cur = '', n = 0;
+    for (const ch of line) {
+      const b = Buffer.byteLength(ch);
+      if (n + b > (out.length ? 74 : 75)) { out.push(cur); cur = ''; n = 0; }
+      cur += ch; n += b;
+    }
+    out.push(cur);
+    return out.join('\r\n ');
+  };
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CE & Tee//Trips//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${t.id}@ce-tee.com`, `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${ymd(t.startDate)}`, `DTEND;VALUE=DATE:${ymd(after)}`,
+    `SUMMARY:${esc(`${t.club || t.name} — CE & Tee`)}`,
+    ...(t.location ? [`LOCATION:${esc(t.location)}`] : []),
+    `DESCRIPTION:${esc(desc)}`, `URL:${tripLink(base, t.id)}`,
+    'TRANSP:TRANSPARENT',
+    'END:VEVENT', 'END:VCALENDAR',
+  ].map(fold).join('\r\n') + '\r\n';
+}
+
+// ---- structured data (schema.org JSON-LD) injected into / and /trips ----
+const ldScript = (data) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}</script>`;
+const absUrl = (base, u) => (!u ? '' : /^https?:\/\//.test(u) ? u : base + (u.startsWith('/') ? u : '/' + u));
+function organizationLd(base) {
+  return { '@context': 'https://schema.org', '@type': 'Organization', name: 'CE & Tee', url: base, logo: `${base}/img/og.png`, email: 'support@ce-tee.com' };
+}
+function eventsLd(base) {
+  const today = new Date().toISOString().slice(0, 10), holds = activeHolds();
+  return read('trips').filter((t) => visible(t) && t.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate)).map((raw) => {
+    const t = publicTrip(raw, holds);
+    return {
+      '@context': 'https://schema.org', '@type': 'Event',
+      name: `${t.club ? t.club + ' CE golf trip' : t.name}${t.courseTitle ? ': ' + t.courseTitle : ''}`,
+      startDate: t.startDate, endDate: t.endDate,
+      eventStatus: 'https://schema.org/EventScheduled', eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+      location: { '@type': 'Place', name: t.club || t.name, address: t.location || '' },
+      ...(t.image ? { image: [absUrl(base, t.image)] } : {}),
+      description: t.blurb || t.courseSummary || '',
+      organizer: { '@type': 'Organization', name: 'CE & Tee', url: base },
+      ...(t.instructor ? { performer: { '@type': 'Person', name: t.instructor } } : {}),
+      offers: { '@type': 'Offer', price: t.price, priceCurrency: 'USD',
+        availability: t.status === 'soldout' ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+        url: tripLink(base, t.id), validFrom: t.createdAt || t.updatedAt || new Date().toISOString() },
+    };
+  });
+}
 
 // ---- accounts --------------------------------------------------------------
 const normEmail = (e) => String(e || '').trim().toLowerCase();
@@ -241,9 +322,13 @@ const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 function brandedEmail({ preheader, heading, greeting, paras = [], button, stars, note }) {
   const starText = stars ? [1, 2, 3, 4, 5].map((n) => `${n} star${n > 1 ? 's' : ''}: ${stars(n)}`).join('\n') : '';
   const text = [greeting, '', ...paras.flatMap((p) => [p, '']), starText, button ? `${button.label}: ${button.url}` : '', '', note || '', '', '— CE & Tee', EMAIL_ASSETS.replace(/^https?:\/\//, '')].join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  // five tappable stars, each a link that opens the feedback page with that rating picked (44px+ targets)
+  // five tappable stars, each a link that opens the feedback page with that rating picked (44px+ targets).
+  // Email apps drop SVG and flexbox, so each star is a fixed 46px table cell centred with align/valign, holding a
+  // block link whose line-height equals the cell height; one font (Arial) keeps the glyph's baseline the same everywhere.
   const starRow = stars ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 8px;"><tr>${[1, 2, 3, 4, 5].map((n) => `<td style="padding:0 6px 0 0;">
-<a href="${escHtml(stars(n))}" title="${n} out of 5" style="display:block;width:48px;height:48px;line-height:46px;text-align:center;font-size:30px;color:#F57E6F;text-decoration:none;border:1px solid #c5d5e6;border-radius:8px;background:#eef3f9;">&#9733;</a>
+<table role="presentation" cellpadding="0" cellspacing="0" width="48" style="width:48px;border-collapse:separate;"><tr><td width="46" height="46" align="center" valign="middle" bgcolor="#eef3f9" style="width:46px;height:46px;padding:0;text-align:center;vertical-align:middle;border:1px solid #F57E6F;border-radius:8px;background:#eef3f9;">
+<a href="${escHtml(stars(n))}" title="${n} out of 5" style="display:block;width:46px;height:46px;line-height:46px;mso-line-height-rule:exactly;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:28px;color:#F57E6F;text-decoration:none;">&#9733;</a>
+</td></tr></table>
 <div style="${"font-family:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;"}font-size:13px;line-height:1.6;color:#46597a;text-align:center;">${n}</div></td>`).join('')}</tr></table>
 <p style="margin:0 0 16px;font-family:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;color:#46597a;">1 = poor, 5 = excellent. Tap a star; you can add a comment on the next page.</p>` : '';
   // IBM Plex Sans where the email app loads web fonts (Apple Mail, iOS), clean system sans elsewhere (Gmail, Outlook).
@@ -299,6 +384,38 @@ const resetEmail = (u, url) => brandedEmail({
   button: { label: 'Choose a new password', url },
   note: 'This link works for one hour. If you didn’t ask for this, you can ignore this email; your password won’t change.',
 });
+// ---- booking confirmation: one email per reservation, on its first successful payment ----
+const TAX_LINE = 'CE tuition may be deductible for some self-employed professionals; consult your tax advisor.';
+const confirmEmail = (r, t, trips) => {
+  const base = siteBase(), l = ledger(r, trips), first = paymentsOf(r)[0] || {};
+  const spots = `${r.spots} spot${r.spots > 1 ? 's' : ''}`;
+  const where = [t.club, t.location].filter(Boolean).join(', ');
+  const paid = first.amount || 0;
+  const paras = [
+    `Your ${spots} on the ${t.name || r.tripName}${where ? ` at ${where}` : ''}, ${dateRange(t.startDate, t.endDate)}, ${r.spots > 1 ? 'are' : 'is'} reserved.`,
+    `Paid today: ${dollars(paid)}${first.kind === 'full' ? ' (paid in full)' : first.kind === 'deposit' ? ' (deposit)' : ''}.${r.demo ? ' This was a preview booking: no card was charged.' : ''}`,
+    l.balance > 0 ? `Balance: ${dollars(l.balance)}${l.balanceDueDate ? `, due ${dateRange(l.balanceDueDate)}` : ', due before the trip'}.${STRIPE_SECRET_KEY && !r.demo ? ' Stripe will email you an invoice for it.' : ''} You can also pay it from My trips: ${base}/account` : 'Nothing more is due.',
+    ...(t.cancellation ? [`Cancellation: ${t.cancellation}`] : []),
+    ...(t.ceTuition > 0 ? [`CE tuition: ${dollars(t.ceTuition)} of the price${r.spots > 1 ? ' per person' : ''}.`] : []),
+    TAX_LINE,
+  ];
+  return brandedEmail({
+    preheader: `${dateRange(t.startDate, t.endDate)}${t.club ? ' at ' + t.club : ''}. Add it to your calendar.`,
+    heading: 'You’re booked', greeting: `Hi ${String(r.name || '').split(' ')[0] || 'there'},`,
+    paras, button: { label: 'Add to calendar', url: calendarLink(base, t.id || r.tripId) },
+    note: `Trip details: ${tripLink(base, t.id || r.tripId)}. Questions? Write to support@ce-tee.com.`,
+  });
+};
+async function sendConfirmation(reservationId) {
+  const reservations = read('reservations'), r = reservations.find((x) => x.id === reservationId);
+  if (!r || !r.email || r.confirmationSentAt) return false;   // once per reservation, even if the webhook repeats
+  r.confirmationSentAt = new Date().toISOString();
+  write('reservations', reservations);
+  const trips = read('trips'), t = trips.find((x) => x.id === r.tripId) || { id: r.tripId, name: r.tripName };
+  await sendMail(r.email, `You’re booked: ${t.name || r.tripName}`, confirmEmail(r, t, trips));
+  return true;
+}
+
 // ---- post-trip feedback (CSAT) ---------------------------------------------------
 // The day after a trip ends, each guest gets one email with five star links. A link carries a signed token for
 // that reservation, so no sign-in is needed and nobody can rate someone else's trip.
@@ -423,8 +540,10 @@ const hasSession = (reservations, id) => !!id && reservations.some((r) => r.stri
 function recordReservation(entry) {
   const reservations = read('reservations');
   if (hasSession(reservations, entry.stripeSession)) return false;
-  reservations.push({ id: crypto.randomUUID(), createdAt: new Date().toISOString(), status: entry.demo ? 'demo' : 'paid', ...entry });
+  const id = crypto.randomUUID();
+  reservations.push({ id, createdAt: new Date().toISOString(), status: entry.demo ? 'demo' : 'paid', ...entry });
   write('reservations', reservations);
+  sendConfirmation(id).catch((e) => console.error('Booking confirmation email failed:', e.message));
   const first = (entry.payments && entry.payments[0]) || {};
   logEvent('payment', { name: entry.name, email: entry.email, tripId: entry.tripId, tripName: entry.tripName, amount: first.amount != null ? first.amount : entry.deposit,
     detail: (first.kind || 'deposit') + (entry.demo ? ' (preview)' : '') });
@@ -619,6 +738,33 @@ async function api(req, res, url) {
   if (req.method !== 'GET' && url.pathname !== '/api/stripe/webhook') {
     const origin = req.headers.origin;
     if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'Cross-site request blocked.' });
+  }
+
+  // calendar file for a published trip (linked from the booking confirmation email)
+  const ics = req.method === 'GET' && url.pathname.match(/^\/api\/trips\/([a-z0-9-]{1,80})\/calendar\.ics$/);
+  if (ics) {
+    const t = read('trips').find((x) => x.id === ics[1] && visible(x));
+    if (!t) return send(res, 404, { error: 'Trip not found.' });
+    res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="${t.id}.ics"`, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(tripIcs(t, baseUrl(req)));
+  }
+
+  // "Tell me about the next trip": email capture, no account needed
+  if (route === 'POST /api/waitlist') {
+    if (limited(req, 'waitlist', 10)) return send(res, 429, { error: 'Too many attempts. Try again in a few minutes.' });
+    const b = await jsonBody(req) || {};
+    const email = normEmail(b.email);
+    if (!validEmail(email)) return send(res, 400, { error: 'Please enter a valid email.' });
+    const profession = String(b.profession || '').trim().slice(0, 80);
+    let tripId = String(b.tripId || '').trim();
+    if (tripId && !(/^[a-z0-9-]{1,80}$/.test(tripId) && read('trips').some((t) => t.id === tripId))) tripId = '';   // unknown trip: keep the email anyway
+    const list = read('waitlist');
+    if (list.some((w) => w.email === email && w.tripId === tripId && w.profession === profession)) return send(res, 200, { ok: true });
+    const entry = { email, profession, tripId, at: new Date().toISOString() };
+    list.push(entry); write('waitlist', list);
+    const t = tripId ? read('trips').find((x) => x.id === tripId) : null;
+    logEvent('waitlist', { email, tripId: tripId || undefined, tripName: t ? t.name : undefined, detail: profession || undefined });
+    return send(res, 201, { ok: true });
   }
 
   if (route === 'GET /api/trips') {
@@ -991,10 +1137,11 @@ async function api(req, res, url) {
       const trips = read('trips');
       const reservations = read('reservations').map((r) => { const l = ledger(r, trips); return { ...r, status: r.status || (r.demo ? 'demo' : 'paid'), total: l.total, paid: l.paid, balance: l.balance, paidInFull: l.paidInFull, payments: paymentsOf(r) }; });
       const feedback = read('feedback').sort((a, b) => b.at.localeCompare(a.at));
+      const waitlist = read('waitlist').sort((a, b) => String(b.at).localeCompare(String(a.at)));
       flushStats();
       const since = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
       const days = Object.fromEntries(Object.entries(analytics.days).filter(([k]) => k >= since));
-      return send(res, 200, { trips, reservations, feedback, analytics: { days }, activity: activity.slice(0, 1000), users, images, logos, holds: activeHolds(), adminDomain: ADMIN_DOMAIN, payments: STRIPE_SECRET_KEY ? 'live' : 'demo', paymentsMode: STRIPE_MODE });
+      return send(res, 200, { trips, reservations, feedback, waitlist, analytics: { days }, activity: activity.slice(0, 1000), users, images, logos, holds: activeHolds(), adminDomain: ADMIN_DOMAIN, payments: STRIPE_SECRET_KEY ? 'live' : 'demo', paymentsMode: STRIPE_MODE });
     }
     // upload a course photo or club logo: the raw file is the request body, ?kind=photo|logo
     if (route === 'POST /api/admin/upload') {
@@ -1013,7 +1160,7 @@ async function api(req, res, url) {
       const trips = read('trips');
       let id = slug(`${trip.name}-${trip.startDate.slice(0, 4)}`);
       while (trips.some((t) => t.id === id)) id += '-' + crypto.randomBytes(2).toString('hex');
-      trip.id = id; trip.updatedBy = me.email; trip.updatedAt = new Date().toISOString();
+      trip.id = id; trip.updatedBy = me.email; trip.updatedAt = trip.createdAt = new Date().toISOString();
       trips.push(trip); write('trips', trips);
       logEvent('trip_saved', { name: me.name, email: me.email, tripId: trip.id, tripName: trip.name, detail: 'created' });
       return send(res, 201, { trip });
@@ -1106,6 +1253,25 @@ function serveStatic(req, res, url) {
     fs.createReadStream(file).pipe(res);
   });
 }
+// The home page and /trips get schema.org JSON-LD added to <head>: the organization on /, the upcoming trips as
+// Events on /trips. Anything else (or a page without </head>) is served as is.
+function serveWithLd(req, res, url, rel) {
+  const file = path.join(PUBLIC, rel);
+  let html; try { html = fs.readFileSync(file, 'utf8'); } catch { return serveStatic(req, res, url); }
+  const base = baseUrl(req);
+  let ld = '';
+  try { ld = ldScript(rel === '/index.html' ? organizationLd(base) : eventsLd(base)); } catch (e) { console.error('Structured data failed:', e.message); }
+  if (ld && html.includes('</head>')) html = html.replace('</head>', `${ld}\n</head>`);
+  const buf = Buffer.from(html, 'utf8');
+  res.writeHead(200, {
+    'Content-Type': TYPES['.html'], 'Content-Length': buf.length, 'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY',
+  });
+  if (req.method === 'HEAD') return res.end();
+  trackView(req, url.pathname);
+  res.end(buf);
+}
+const LD_PAGES = { '/': '/index.html', '/trips': '/trips.html', '/trips/': '/trips.html' };
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -1121,6 +1287,7 @@ http.createServer(async (req, res) => {
       return fs.createReadStream(file).pipe(res);
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end('Method not allowed'); }
+    if (LD_PAGES[url.pathname]) return serveWithLd(req, res, url, LD_PAGES[url.pathname]);
     return serveStatic(req, res, url);
   } catch (err) {
     console.error(err);

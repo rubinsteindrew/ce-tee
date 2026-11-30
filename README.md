@@ -97,6 +97,33 @@ A tap opens `/feedback`, saves the rating straight away and offers a comment box
 average appear under **Feedback** in the admin desk. You can also send or resend it from there (handy for
 testing). Trips that ended more than a week ago are skipped, so a new server never emails past guests.
 
+## CE details, terms and marketing
+
+**Fill these in for every trip** (admin desk > edit trip). They start empty and the site never makes them up:
+
+| Field | What to put |
+|---|---|
+| CE provider (`provider`) | The accredited provider granting the credit |
+| Provider approval statement (`approval`) | The provider's required statement, word for word (ADA CERP / AGD PACE wording only once approved) |
+| Learning objectives (`objectives`) | One per line, as filed with the provider |
+| Cancellation and refunds (`cancellation`) | Plain-words refund terms; shown before payment and in the booking email |
+| CE tuition (`ceTuition`) | Optional: the dollars of the per-person price that are CE tuition |
+| Not included (`notIncluded`) | Short, e.g. "Airfare and caddie tips" |
+
+All six come back from `GET /api/trips` on every trip (empty string, or `0` for `ceTuition`, when not set).
+
+- **Booking email.** The first time a reservation is paid, the guest gets one "You're booked" email: amount paid,
+  any balance and its due date, the cancellation terms, the CE tuition line when set, a tax note and an
+  **Add to calendar** button. Webhook retries and the thank-you page never send it twice
+  (`confirmationSentAt` on the reservation).
+- **Calendar file.** `/api/trips/<id>/calendar.ics` downloads an all-day event for a published trip.
+- **Waitlist.** `POST /api/waitlist` with `{ email, profession?, tripId? }` saves an email (one per email + trip +
+  profession) to `waitlist.json`. See and export them under **Waitlist** in the admin desk.
+- **Linking to one trip.** Use `https://ce-tee.com/trips#trip-<id>` (the trip's id is in the admin desk).
+- **Search results.** `/trips` carries schema.org Event data for every upcoming published trip (dates, place,
+  price, sold out or not) and `/` carries the organization's details, so search engines can show them.
+  Both use `SITE_URL` for links.
+
 ## Where things live
 
 | What | Where |

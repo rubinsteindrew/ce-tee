@@ -380,7 +380,7 @@
   const strips = $$('.strip-row').map((el) => ({ el, dir: +el.dataset.dir }));
   const stripSec = $('.strip'), closer = $('.closer'), closerBg = $('.closer-bg');
   const darkZones = ['.ce', '.strip', '.closer', '.foot', '.next-band.dark'].map((s) => $(s)).filter(Boolean);
-  let stampEls = $$('.stamp-spin'), cards = [], geo = null, dirty = true, lastY = -1;
+  let cards = [], geo = null, dirty = true, lastY = -1;
 
   function measure() {
     geo = { vh: innerHeight, vw: innerWidth };
@@ -408,7 +408,6 @@
       const x = ((y * 0.45 + secs * 46) % m.half + m.half) % m.half;
       m.el.style.transform = `translate3d(${(m.dir < 0 ? -x : x - m.half).toFixed(1)}px,0,0)`;
     }
-    if (stampEls.length) { const rot = (y * 0.11 + secs * 7).toFixed(2) + 'deg'; for (const s of stampEls) s.style.setProperty('--rot', rot); }
 
     if (y !== lastY || dirty) {
       lastY = y; dirty = false;
@@ -513,7 +512,7 @@
   /* ---------- professions (industries) ----------
      /industries.json lists them; every trip and instructor has an `industry` id (older ones are dentistry).
      ?for=<id> on the Trips and Instructors pages shows just that profession. */
-  const FOR = (new URLSearchParams(location.search).get('for') || '').toLowerCase();
+  const FOR = (new URLSearchParams(location.search).get('for') || document.body.dataset.for || '').toLowerCase();   // profession pages set data-for on <body>
   const industryOf = (x) => x.industry || 'dentistry';
   const industriesReady = fetch('/industries.json').then((r) => r.json()).catch(() => [{ id: 'dentistry', name: 'Dentistry', people: 'Dentists', status: 'open' }]);
   const proGrid = $('#proGrid'), proFilter = $('#proFilter');
@@ -521,6 +520,9 @@
 
   function renderFilter(inds) {
     if (!proFilter) return;
+    // a filter with one real choice is noise: show it only once a second profession opens
+    if (inds.filter((i) => i.status === 'open').length < 2) { proFilter.hidden = true; return; }
+    proFilter.hidden = false;
     const chip = (href, label, on) => `<a class="pro-chip" href="${href}"${on ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
     proFilter.innerHTML = `<span class="pro-filter-l">Profession</span>${chip(location.pathname, 'All', !FOR)}${inds.map((i) => chip(`${location.pathname}?for=${encodeURIComponent(i.id)}`, i.name, FOR === i.id)).join('')}<span class="pro-chip soon" aria-disabled="true">More coming soon</span>`;
   }
@@ -544,7 +546,7 @@
           ${hrs.length ? `<div><dt>${lo === hi ? lo : `${lo}–${hi}`}</dt><dd>CE hours per trip</dd></div>` : ''}
         </dl>` : ''}
         <div class="pro-links">
-          <a class="btn btn-sun" href="/trips?for=${encodeURIComponent(ind.id)}"><span>${esc(ind.people || ind.name)}: see trips</span></a>
+          <a class="btn btn-sun" href="${esc(ind.page || `/trips?for=${encodeURIComponent(ind.id)}`)}"><span>${esc(ind.people || ind.name)}: see trips</span></a>
           <a class="pro-link" href="/instructors?for=${encodeURIComponent(ind.id)}">Meet the instructors →</a>
         </div>
       </article>`;
@@ -566,7 +568,7 @@
     return `
     <a class="up rv" href="/trips#trip-${esc(t.id)}" data-img="${esc(t.image)}">
       <span class="up-date"><b>${MONTHS[m1 - 1]}</b><i>${m1 === m2 ? `${d1}–${d2}` : `${d1} – ${MONTHS[m2 - 1]} ${d2}`}</i></span>
-      <span class="up-club"><b>${esc(t.club || t.name)}</b><small>${esc(t.location)}</small></span>
+      <span class="up-club"><b>${esc(t.club || t.name)}</b><small>${esc(t.location)} · ${money(t.price)}</small></span>
       <span class="up-course">${esc(t.courseTitle)}<small>${esc(t.instructor)}</small></span>
       <span class="up-ce"><b>${esc(t.credits)}</b>CE hrs</span>
       <span class="up-spots ${out ? 'out' : few ? 'few' : ''}">${out ? 'Sold out' : few ? `Only ${t.spotsLeft} left` : `${t.spotsLeft} spots left`}</span>
@@ -580,7 +582,9 @@
       <h3>${esc(t.courseTitle)}</h3>
       <p class="course-fac">${esc(t.instructor)}${t.courseFormat ? ` · ${esc(t.courseFormat)}` : ''}</p>
       ${t.courseSummary ? `<p class="course-sum">${esc(t.courseSummary)}</p>` : ''}
+      ${t.objectives ? `<p class="course-obj">Objectives</p><ul>${t.objectives.split(/\n+/).filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
       ${t.courseTopics ? `<ul>${t.courseTopics.split(/\n+/).filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+      <p class="course-prov">${t.provider ? `Provider: ${esc(t.provider)}` : 'Provider and approval: to be announced'}</p>
       <p class="course-foot"><span>${esc(t.club || t.location)}<br>${esc(dates(t.startDate, t.endDate))}</span><a href="/trips#trip-${esc(t.id)}">See the trip →</a></p>
     </article>`;
   // Instructors page: people come from /instructors.json, their courses from the trips they teach
@@ -633,17 +637,17 @@
           <span class="tcard-no"><b>${String(i + 1).padStart(2, '0')}</b> / ${String(total).padStart(2, '0')}</span>
           ${t.logo ? `<img class="tcard-logo" src="${esc(t.logo)}" alt="${esc(t.club || t.name)} logo">` : stamp(t, i)}
           <h2 class="tcard-club">${esc(t.club || t.name)}</h2>
-          <p class="tcard-loc">${esc(t.location)}${t.tagline ? ` <span class="pencil">${esc(t.tagline)}</span>` : ''}</p>
+          <p class="tcard-loc">${esc(t.location)}${t.tagline && !t.blurb ? ` <span class="pencil">${esc(t.tagline)}</span>` : ''}</p>
           ${t.blurb ? `<p class="tcard-blurb">${esc(t.blurb)}</p>` : ''}
           ${facts.length ? `<dl class="holecard">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
         </div>
         <div class="ticket">
           <a class="ticket-ind" href="/trips?for=${encodeURIComponent(industryOf(t))}">${esc(nameOf(inds, industryOf(t)))}</a>
-          <p class="ticket-event">${esc(t.name)}</p>
           <p class="ticket-dates">${esc(dates(t.startDate, t.endDate))}</p>
           <dl class="ticket-rows">
             <div><dt>Course</dt><dd>${esc(t.courseTitle)}<small>${t.instructor ? `<a href="/instructors#${slugify(t.instructor)}">${esc(t.instructor)}</a>` : ''}</small></dd></div>
             <div><dt>Credits</dt><dd>${esc(t.credits)} CE hours${t.courseFormat ? `<small>${esc(t.courseFormat)}</small>` : ''}</dd></div>
+            <div><dt>Provider</dt><dd>${t.provider ? esc(t.provider) : 'To be announced'}<small>${t.approval ? esc(t.approval) : '<a href="/ce#credit">How approval works</a>'}</small></dd></div>
             ${t.golf ? `<div><dt>Golf</dt><dd>${esc(t.golf)}</dd></div>` : ''}
             ${t.lodging ? `<div><dt>Stay</dt><dd>${esc(t.lodging)}</dd></div>` : ''}
           </dl>
@@ -657,10 +661,13 @@
             ${t.travel ? `<p class="ticket-travel"><b>Getting there</b>${esc(t.travel)}</p>` : ''}
           </details>` : ''}
           <div class="ticket-buy">
-            <div class="ticket-price"><b>${money(t.price)}</b><span>per person: stay, golf, food,<br>drinks and CE. Travel not included.${t.deposit > 0 ? `<br>${money(t.deposit)} deposit` : ''}</span></div>
+            <div class="ticket-price"><b>${money(t.price)}</b><span>per person: stay, golf, food, drinks and CE<br>Not included: ${esc(t.notIncluded || 'travel')}</span></div>
+            ${t.deposit > 0 && t.deposit < t.price ? `<p class="ticket-dep">${money(t.deposit)} today holds your spot. ${money(t.price - t.deposit)} is due${t.balanceDueDate ? ` by ${esc(longDate(t.balanceDueDate))}` : ' before the trip'}.</p>` : ''}
             <div class="meter"><i data-w="${pct}"></i></div>
-            <p class="meter-l"><span>${esc(t.booked)} of ${esc(t.capacity)} taken</span><span class="${few ? 'few' : ''}">${out ? 'Full' : few ? `Only ${t.spotsLeft} left` : `${t.spotsLeft} open`}</span></p>
+            <p class="meter-l"><span class="${few || out ? 'few' : ''}">${out ? 'Full' : `${t.spotsLeft} of ${esc(t.capacity)} spots open`}</span></p>
             <button class="btn btn-flag btn-wide" type="button" data-reserve="${esc(t.id)}" ${out ? 'disabled' : ''}><span>${out ? 'Sold out' : t.deposit > 0 ? 'Reserve with deposit' : 'Reserve a spot'}</span></button>
+            <p class="ticket-terms">${t.cancellation ? `<b>Cancellation:</b> ${esc(t.cancellation)}` : 'Cancellation terms are being finalized. Questions before you book: <a href="mailto:support@ce-tee.com">support@ce-tee.com</a>'}</p>
+            ${out ? `<form class="waitlist waitlist-sm" data-waitlist data-trip="${esc(t.id)}" novalidate><label for="wl-${esc(t.id)}">Email me if a spot opens</label><div class="waitlist-row"><input id="wl-${esc(t.id)}" name="email" type="email" autocomplete="email" enterkeyhint="send" placeholder="you@practice.com" required><button class="btn btn-ink" type="submit"><span>Notify me</span></button></div><p class="waitlist-msg form-err" role="status"></p></form>` : ''}
           </div>
         </div>
       </div>
@@ -680,9 +687,35 @@
       const today = new Date().toISOString().slice(0, 10);
       const upcoming = trips.filter((t) => t.endDate >= today);
       if (upList) {
-        fill(upList, upcoming.length ? upcoming.slice(0, 6).map(upHtml).join('') : '<p class="empty">New dates are being set. Check back soon.</p>');
+        const mine = FOR ? upcoming.filter((t) => industryOf(t) === FOR) : upcoming;
+        fill(upList, mine.length ? mine.slice(0, 6).map(upHtml).join('') : '<p class="empty">New dates are being set. Check back soon.</p>');
         watch(upList);
       }
+      // home hero: the next trip's facts in one line, so the first screen says where, when, how many hours and what it costs
+      const heroNext = $('#heroNext'), next = upcoming.find((t) => t.status !== 'soldout') || upcoming[0];
+      if (heroNext && next) {
+        const taken = next.capacity ? Math.round(((next.capacity - next.spotsLeft) / next.capacity) * 100) : 0;
+        heroNext.href = `/trips#trip-${next.id}`;
+        heroNext.innerHTML = `
+          <span class="hn-photo">${next.image ? `<img src="${esc(next.image)}" alt="" width="320" height="200" decoding="async">` : ''}${next.logo ? `<img class="hn-logo" src="${esc(next.logo)}" alt="">` : ''}<span class="hn-tag">Next trip</span></span>
+          <span class="hn-body">
+            <b class="hn-club">${esc(next.club || next.name)}</b>
+            <span class="hn-meta">${esc(dates(next.startDate, next.endDate))} · ${esc(next.location)}</span>
+            <span class="hn-row"><span><b>${esc(next.credits)}</b> CE hours</span><span><b>${money(next.price)}</b><small class="hn-pp"> per person</small></span></span>
+            <span class="hn-meter" aria-hidden="true"><i style="width:${Math.max(3, taken)}%"></i></span>
+            <span class="hn-spots">${next.status === 'soldout' ? 'Sold out' : `${next.spotsLeft} of ${next.capacity} spots open`}<span class="hn-go" aria-hidden="true">→</span></span>
+          </span>`;
+        heroNext.setAttribute('aria-label', `Next trip: ${next.club || next.name}, ${dates(next.startDate, next.endDate)}, ${next.credits} CE hours, ${money(next.price)}, ${next.spotsLeft} spots open`);
+        heroNext.hidden = false;
+      }
+      const upProof = $('#upProof');
+      if (upProof) fetch('/instructors.json').then((r) => r.json()).then((people) => {
+        const names = [...new Set(upcoming.map((t) => t.instructor).filter(Boolean))];
+        const p = people.find((x) => names.some((n) => slugify(n) === slugify(x.name)));
+        if (!p) return;
+        upProof.innerHTML = `Taught by <a href="/instructors#${slugify(p.name)}">${esc(p.name)}${p.credentials ? `, ${esc(p.credentials)}` : ''}</a>${p.title ? `: ${esc(p.title.split('·')[0].trim().replace(/^./, (c) => c.toLowerCase()))}` : ''}.`;
+        upProof.hidden = false;
+      }).catch(() => {});
       if (catalog) catalog.innerHTML = upcoming.filter((t) => t.courseTitle).map(courseHtml).join('') || '<p class="ce-fine">Courses for the next season will be posted here.</p>';
       industriesReady.then((inds) => { renderFilter(inds); renderPros(inds, upcoming); kick(); });
       if (list) industriesReady.then((inds) => {   // cards wait for the industry names their tags show
@@ -690,7 +723,7 @@
         fill(list, shown.length ? shown.map((t, i) => tripHtml(t, i, shown.length, inds)).join('') : `<p class="empty">${FOR ? 'No trips for this profession yet. Check back soon.' : 'New dates are being set. Check back soon.'}</p>`);
         cards = $$('.tcard', list).map((el) => ({ el, inner: $('.tcard-in', el), img: $('.tcard-photo img:not(.tcard-logo)', el) || el }));
         cards.forEach((c) => io.observe(c.el));
-        stampEls = $$('.stamp-spin');
+        wireWaitlists(list);
         kick();
         // arriving from a link like /trips#trip-xyz: jump there once the cards exist
         const target = location.hash && document.getElementById(location.hash.slice(1));
@@ -706,6 +739,33 @@
       if (proGrid) industriesReady.then((inds) => renderPros(inds, []));
     });
   }
+
+  /* ---------- "email me" forms: new dates, new professions, or a spot opening on a full trip ---------- */
+  function wireWaitlists(root = document) {
+    $$('form[data-waitlist]', root).forEach((form) => {
+      if (form._wl) return; form._wl = true;
+      const msg = $('.waitlist-msg', form);
+      if (msg) msg.classList.add('form-err');
+      window.CE.form.handle(form, {
+        rules: { email: [window.CE.form.rules.required('Enter your email.'), window.CE.form.rules.email()] },
+        label: 'Saving…',
+        submit: async () => {
+          const r = await fetch('/api/waitlist', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: form.email.value.trim(), profession: form.dataset.for || FOR || '', tripId: form.dataset.trip || '' }) });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d.error || 'That didn\'t save. Please try again.');
+        },
+        done: () => {
+          // "Saved" on the button itself, then the form rests
+          const b = $('[type=submit]', form);
+          b.disabled = true; b.firstElementChild.textContent = 'Saved';
+          form.email.readOnly = true;
+          if (msg) { msg.classList.remove('form-err'); msg.textContent = 'You\'re on the list. One email when it opens, nothing else.'; }
+        },
+      });
+    });
+  }
+  wireWaitlists();
 
   // home list: the club photo follows the cursor
   const float = $('#upFloat');

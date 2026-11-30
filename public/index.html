@@ -32,12 +32,12 @@
 <header class="nav" id="nav">
   <a class="mark" href="/" aria-label="CE &amp; Tee home"><b class="mark-logo" aria-hidden="true"></b><span>CE</span><i>&amp;</i><span>TEE</span></a>
   <nav class="nav-links" id="navLinks" aria-label="Main">
-    <a href="/industries">Industries</a>
-    <a href="/day">Proposed day</a>
-    <a href="/ce">The CE</a>
-    <a href="/instructors">Instructors</a>
     <a href="/trips">Trips</a>
-    <a href="/trips#faq">Questions</a>
+    <a href="/instructors">Instructors</a>
+    <a href="/ce">The CE</a>
+    <a class="nav-more" href="/day">A day on the trip</a>
+    <a class="nav-more" href="/industries">Industries</a>
+    <a class="nav-more" href="/trips#faq">Questions</a>
   </nav>
   <div class="nav-right">
     <a class="nav-acct" id="navAcct" href="/account">Sign in</a>
@@ -48,7 +48,7 @@
 
 <main>
   <section class="hero" id="hero">
-    <div class="hero-media" aria-hidden="true"><img src="/img/hero-graybull.jpg" alt="" width="2500" height="1872" fetchpriority="high"></div>
+    <div class="hero-media" aria-hidden="true"><img src="/img/dormie-club-2.jpg" alt="" width="1500" height="843" fetchpriority="high"></div>
     <div class="hero-inner">
       <p class="kicker hero-kicker load" style="--i:0"><span>Continuing education for professionals who golf</span></p>
       <h1 class="hero-title">
@@ -56,11 +56,15 @@
         <span class="mask script"><span class="load-up" style="--i:3">CE by night.</span></span>
       </h1>
       <div class="hero-foot">
-        <p class="hero-lede load" style="--i:5">A golf trip and your continuing education in one. Play tournament-style rounds during the day, then earn CE credits in courses taught on site each evening.</p>
-        <div class="hero-actions load" style="--i:6">
-          <a class="btn btn-flag" href="#upcoming"><span>Upcoming classes</span></a>
-          <a class="btn btn-line" href="/day"><span>A proposed day</span></a>
+        <div class="hero-copy load" style="--i:5">
+          <p class="hero-lede">Three days at a private club. Golf all day, CE over dinner, credits when you leave.</p>
+          <div class="hero-actions">
+            <a class="btn btn-flag" href="/trips"><span>See the trips</span></a>
+            <a class="btn btn-line" href="/day"><span>How a day runs</span></a>
+          </div>
         </div>
+        <!-- the next trip, filled in by app.js from /api/trips -->
+        <a class="hero-next load" id="heroNext" href="/trips" style="--i:7" hidden></a>
       </div>
     </div>
   </section>
@@ -76,20 +80,9 @@
     <ol class="steps">
       <li class="rv"><b>Day</b><h2>Tournament golf</h2><p>Breakfast, golf, lunch, then more golf. Every round is played in a tournament-style format.</p></li>
       <li class="rv"><b>Night</b><h2>CE courses</h2><p>The CE class happens over dinner each evening, taught in person by the trip's instructor.</p></li>
-      <li class="rv"><b>Home</b><h2>Credits earned</h2><p>Each trip lists its course and credit hours up front. The price covers your stay, golf, food, beverage and the course. Travel is not included.</p></li>
+      <li class="rv"><b>Home</b><h2>Credits earned</h2><p>Leave with a certificate for the trip's listed CE hours.</p></li>
     </ol>
-    <p class="steps-note">Dentistry for now, with more professions to follow.</p>
-  </section>
-
-  <!-- One card per profession from /industries.json, filled in by app.js -->
-  <section class="pros" id="professions">
-    <div class="up-head">
-      <div>
-        <p class="kicker">Industries</p>
-        <h2 class="h2">Who it's <span class="script">for.</span></h2>
-      </div>
-    </div>
-    <div class="pro-grid" id="proGrid"></div>
+    <p class="steps-note">For dentists now, with more professions to follow.</p>
   </section>
 
   <section class="upcoming" id="upcoming">
@@ -101,6 +94,15 @@
       <a class="btn btn-ink" href="/trips"><span>All trip details</span></a>
     </div>
     <div class="up-list" id="upList" aria-busy="true"><span class="sr-only">Loading</span></div>
+    <p class="up-proof" id="upProof" hidden></p>
+    <form class="waitlist" data-waitlist novalidate>
+      <label for="wlHome">Email me when new dates or professions open</label>
+      <div class="waitlist-row">
+        <input id="wlHome" name="email" type="email" autocomplete="email" inputmode="email" enterkeyhint="send" placeholder="you@practice.com" required>
+        <button class="btn btn-ink" type="submit"><span>Notify me</span></button>
+      </div>
+      <p class="waitlist-msg" role="status"></p>
+    </form>
   </section>
 
   <!-- The course at the end of the day: three ridges with mist drifting between them, then night (the closer). -->
@@ -123,7 +125,7 @@
 
 <footer class="foot">
   <a class="mark" href="/"><b class="mark-logo" aria-hidden="true"></b><span>CE</span><i>&amp;</i><span>TEE</span></a>
-  <nav class="foot-links" aria-label="Footer"><a href="/industries">Industries</a><a href="/day">Proposed day</a><a href="/ce">The CE</a><a href="/instructors">Instructors</a><a href="/trips">Trips</a><a href="/trips#faq">Questions</a><a href="/account">Account</a><a href="/privacy">Privacy</a></nav>
+  <nav class="foot-links" aria-label="Footer"><a href="/dentists">For dentists</a><a href="/day">A day on the trip</a><a href="/ce">The CE</a><a href="/instructors">Instructors</a><a href="/trips">Trips</a><a href="/trips#faq">Questions</a><a href="/account">Account</a><a href="/privacy">Privacy</a></nav>
   <p>Golf trips with a syllabus. © <span id="year">2026</span></p>
   <button class="motion-toggle" id="motionToggle" type="button" aria-pressed="false">Motion: on</button>
 </footer>

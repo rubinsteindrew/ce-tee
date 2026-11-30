@@ -9,7 +9,7 @@
 <title>How was your trip? — CE &amp; Tee</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -28,14 +28,27 @@
   .fb-card .sub { margin: 0 0 22px; color: var(--moss); text-wrap: pretty; }
   fieldset { border: 0; padding: 0; margin: 0 0 22px; }
   legend { font-weight: 600; margin-bottom: 10px; }
+  /* the scale row shares the stars' width, so Poor and Excellent sit under the first and last star */
+  .rate { display: inline-grid; }
   .stars { display: flex; gap: 8px; }
-  .stars label { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--paper);
-    font-size: 30px; line-height: 1; color: oklch(80% .02 255); cursor: pointer; transition: transform .14s cubic-bezier(.23, 1, .32, 1), color .14s, background-color .14s; }
-  .stars input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  .stars label.lit { color: var(--flag); background: oklch(97% .02 30); border-color: var(--flag); }
+  /* styles.css gives radio labels inline-flex with a gap (a :has() rule that outranks this one), so centre in flex terms too */
+  .stars label { position: relative; display: flex; align-items: center; justify-content: center; gap: 0; min-height: 0; width: 52px; height: 52px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--paper);
+    color: oklch(72% .03 255); cursor: pointer; transition: transform .14s cubic-bezier(.23, 1, .32, 1), color .14s, background-color .14s, border-color .14s; }
+  .stars svg { display: block; width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; transition: fill .14s; }
+  .stars input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  /* picked: stars 1..N solid coral with a navy star; the rest stay outlined */
+  .stars label.lit { background: var(--flag); border-color: var(--flag); color: var(--ink); }
+  .stars label.lit svg { fill: currentColor; stroke: currentColor; }
+  /* hovering star K previews 1..K */
+  @media (hover: hover) and (pointer: fine) {
+    .stars:has(label:hover) label { background: var(--paper); border-color: var(--rule-2); color: oklch(72% .03 255); }
+    .stars:has(label:hover) label svg { fill: none; }
+    .stars label:hover, .stars label:has(~ label:hover) { background: var(--flag) !important; border-color: var(--flag) !important; color: var(--ink) !important; }
+    .stars label:hover svg, .stars label:has(~ label:hover) svg { fill: currentColor !important; }
+  }
   .stars label:active { transform: scale(.97); }
-  .stars input:focus-visible + span { outline: 2px solid var(--flag); outline-offset: 6px; border-radius: 4px; }
-  .scale { display: flex; justify-content: space-between; max-width: 292px; font-size: 14px; color: var(--moss); margin-top: 6px; }
+  .stars label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .scale { display: flex; justify-content: space-between; font-size: 14px; color: var(--moss); margin-top: 6px; }
   .field textarea { width: 100%; min-height: 120px; resize: vertical; font: inherit; font-size: 16px; padding: 12px 14px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--paper); color: var(--ink); }
   .field { display: grid; gap: 8px; font-weight: 600; margin-bottom: 18px; }
   .field small { font-weight: 400; color: var(--moss); }
@@ -43,7 +56,7 @@
   .fb-status.err { color: var(--flag-dk); }
   .thanks h1 { margin-bottom: 12px; }
   @media (max-width: 600px) { .fb-logo { top: 20px; } .fb-logo img { height: 30px; } .fb { padding-top: 84px; } .fb-card { padding: 26px 20px; } .stars label { width: 48px; height: 48px; } }
-  html.calm .fb-bg, html.calm .stars label { transition: none; }
+  html.calm .fb-bg, html.calm .stars label, html.calm .stars svg { transition: none; }
 </style>
 </head>
 <body>
@@ -57,14 +70,16 @@
     <form id="form" novalidate>
       <fieldset>
         <legend>Overall rating</legend>
-        <div class="stars" id="stars">
-          <label><input type="radio" name="rating" value="1" aria-label="1 star, poor"><span aria-hidden="true">★</span></label>
-          <label><input type="radio" name="rating" value="2" aria-label="2 stars"><span aria-hidden="true">★</span></label>
-          <label><input type="radio" name="rating" value="3" aria-label="3 stars"><span aria-hidden="true">★</span></label>
-          <label><input type="radio" name="rating" value="4" aria-label="4 stars"><span aria-hidden="true">★</span></label>
-          <label><input type="radio" name="rating" value="5" aria-label="5 stars, excellent"><span aria-hidden="true">★</span></label>
+        <div class="rate">
+          <div class="stars" id="stars">
+            <label><input type="radio" name="rating" value="1" aria-label="1 star, poor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.14l-5.62 2.96 1.07-6.27L2.9 9.4l6.3-.9z"/></svg></label>
+            <label><input type="radio" name="rating" value="2" aria-label="2 stars"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.14l-5.62 2.96 1.07-6.27L2.9 9.4l6.3-.9z"/></svg></label>
+            <label><input type="radio" name="rating" value="3" aria-label="3 stars"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.14l-5.62 2.96 1.07-6.27L2.9 9.4l6.3-.9z"/></svg></label>
+            <label><input type="radio" name="rating" value="4" aria-label="4 stars"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.14l-5.62 2.96 1.07-6.27L2.9 9.4l6.3-.9z"/></svg></label>
+            <label><input type="radio" name="rating" value="5" aria-label="5 stars, excellent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.14l-5.62 2.96 1.07-6.27L2.9 9.4l6.3-.9z"/></svg></label>
+          </div>
+          <div class="scale" aria-hidden="true"><span>Poor</span><span>Excellent</span></div>
         </div>
-        <div class="scale" aria-hidden="true"><span>Poor</span><span>Excellent</span></div>
       </fieldset>
       <label class="field">What would make the next trip better? <small>Optional</small>
         <textarea name="comment" maxlength="4000" enterkeyhint="send" placeholder="Golf, course, class, food, lodging, anything"></textarea>

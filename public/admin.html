@@ -312,6 +312,7 @@
       <a href="#bookings">Bookings <span class="count" id="nBookings"></span></a>
       <a href="#members">Members <span class="count" id="nMembers"></span></a>
       <a href="#feedback">Feedback <span class="count" id="nFeedback"></span></a>
+      <a href="#waitlist">Waitlist <span class="count" id="nWaitlist"></span></a>
     </nav>
 
     <main>
@@ -494,6 +495,21 @@
           </div>
         </div>
       </section>
+
+      <!-- ===================== Waitlist ===================== -->
+      <section data-view="waitlist" aria-labelledby="h-waitlist" hidden>
+        <div class="vhead"><h2 class="vh" id="h-waitlist" tabindex="-1">Waitlist</h2></div>
+        <div class="tools">
+          <p class="sub grow" style="align-self:center">People who asked to hear about the next trip. Newest first.</p>
+          <button class="btn btn-sm" type="button" id="wlCsv"><span>Export CSV</span></button>
+        </div>
+        <p class="count-line" id="wlCount" aria-live="polite"></p>
+        <div class="scroll"><table class="tbl">
+          <caption class="sr-only">Waitlist</caption>
+          <thead><tr><th>Email</th><th>Profession</th><th>Trip</th><th>Date</th></tr></thead>
+          <tbody id="wlRows"></tbody>
+        </table></div>
+      </section>
     </main>
   </div>
 </div>
@@ -536,6 +552,9 @@
       <datalist id="instructorList"></datalist>
       <label class="field c6">Course description<textarea name="courseSummary" placeholder="What the course covers."></textarea></label>
       <label class="field c6">What you'll learn<textarea name="courseTopics" placeholder="One point per line"></textarea><small>One point per line. Shown as a checklist on the course card.</small></label>
+      <label class="field c6">Learning objectives<textarea name="objectives" placeholder="Identify the early signs of peri-implantitis"></textarea><small>One objective per line, as filed with the CE provider.</small></label>
+      <label class="field c6">CE provider<input name="provider" placeholder="The accredited provider's name"><small>Who grants the credit. Leave empty until a provider is confirmed.</small></label>
+      <label class="field c6">Provider approval statement<textarea name="approval" placeholder="Paste the provider's required statement word for word"></textarea><small>Exactly as the provider requires (for example their ADA CERP or AGD PACE wording). Never claim an approval you don't have.</small></label>
 
       <div class="group">The golf and the stay</div>
       <label class="field c3">Course architect<input name="architect" placeholder="Coore &amp; Crenshaw"></label>
@@ -553,6 +572,9 @@
       <label class="field c2">Balance due<input name="balanceDueDate" type="date"><small>Optional. On or before the first day.</small></label>
       <label class="field c2">Total spots<input name="capacity" type="number" min="0" step="1" required></label>
       <label class="field c2">Spots taken<input name="booked" type="number" min="0" step="1"><small>Goes up on its own when a deposit is paid.</small></label>
+      <label class="field c2">CE tuition ($)<input name="ceTuition" type="number" min="0" step="1"><small>Optional. The part of the price that is CE tuition, per person.</small></label>
+      <label class="field c4">Not included<input name="notIncluded" maxlength="300" placeholder="Airfare and caddie tips"><small>Short. Shown next to the price.</small></label>
+      <label class="field c6">Cancellation and refunds<textarea name="cancellation" placeholder="Full refund up to 60 days before the trip, minus..."></textarea><small>In plain words. Shown before payment and in the booking email.</small></label>
 
       <div class="group">Photo</div>
       <label class="field c3">From the photo library<select name="imagePick"></select></label>
@@ -714,9 +736,10 @@
     $('#memberRows').innerHTML = skRows([two('70%', '50%'), { html: sk('80%') }, { hide: 1, html: sk('90px') }, { n: 1, html: sk('20px') }, { html: sk('90px', '29px') }]);
     $('#fbDist').innerHTML = `<ul class="hb">${Array.from({ length: 5 }, () => `<li>${sk('3em', '14px')}${sk('70%', '14px')}${sk('4em', '14px')}</li>`).join('')}</ul>`;
     $('#fbTripRows').innerHTML = skRows([two('60%', '40%'), { n: 1, html: sk('120px') }], 2);
+    $('#wlRows').innerHTML = skRows([{ html: sk('80%') }, { html: sk('70%') }, { html: sk('70%') }, { html: sk('84px') }], 3);
     $('#fbRows').innerHTML = skRows([{ html: sk('84px') }, { html: sk('70%') }, two('70%', '80%'), { html: sk('92px', '17px') }, { html: sk('90%') + sk('60%') }]);
     $$('#kpis, #dues, #mix, #occ, #sat, #fbDist').forEach((el) => el.setAttribute('aria-busy', 'true'));
-    $$('#tripRows, #resRows, #memberRows, #fbTripRows, #fbRows').forEach((el) => el.closest('table').setAttribute('aria-busy', 'true'));
+    $$('#tripRows, #resRows, #memberRows, #fbTripRows, #fbRows, #wlRows').forEach((el) => el.closest('table').setAttribute('aria-busy', 'true'));
     $('#app').hidden = false;
   }
 
@@ -724,7 +747,7 @@
     if (!loaded) skeleton();
     try {
       state = await call('GET', '/api/admin/overview');
-      ['trips', 'reservations', 'users', 'images', 'logos', 'feedback', 'holds'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });   // older servers send less
+      ['trips', 'reservations', 'users', 'images', 'logos', 'feedback', 'holds', 'waitlist'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });   // older servers send less
     } catch (e) {
       $('#gate').hidden = false; $('#app').hidden = true;
       if (e.status === 403) {
@@ -746,6 +769,7 @@
     renderBookings();
     renderMembers();
     renderFeedback();
+    renderWaitlist();
     $$('[aria-busy="true"]:not(button):not(form)').forEach((el) => el.removeAttribute('aria-busy'));
   }
 
@@ -762,6 +786,7 @@
     $('#nBookings').textContent = real().length || '';
     $('#nMembers').textContent = state.users.length || '';
     $('#nFeedback').textContent = state.feedback.length || '';
+    $('#nWaitlist').textContent = state.waitlist.length || '';
   }
 
   /* =====================================================================
@@ -1405,6 +1430,30 @@
   }
   $('#fbTrip').addEventListener('change', (e) => { ui.fb.trip = e.target.value; renderFeedback(); });
 
+  /* =====================================================================
+     Waitlist (email sign-ups from the site, newest first from the server)
+     ===================================================================== */
+  // a profession id from /industries.json reads as its name; anything else is shown as sent
+  const professionName = (p) => (industries.find((i) => i.id === p) || {}).name || p || '';
+  function renderWaitlist() {
+    const wl = state.waitlist;
+    $('#wlCount').textContent = wl.length ? plural(wl.length, 'sign-up') : '';
+    $('#wlCsv').disabled = !wl.length;
+    $('#wlRows').innerHTML = wl.length ? wl.map((w) => `
+      <tr>
+        <td>${esc(w.email)}</td>
+        <td>${professionName(w.profession) ? esc(professionName(w.profession)) : '<span class="sub">–</span>'}</td>
+        <td>${w.tripId ? esc(tripName(w)) : '<span class="sub">Any trip</span>'}</td>
+        <td class="sub nowrap">${esc(day(w.at))}</td>
+      </tr>`).join('') : '<tr><td colspan="4" class="empty">No sign-ups yet.</td></tr>';
+  }
+  $('#wlCsv').addEventListener('click', () => {
+    const wl = state.waitlist; if (!wl.length) return;
+    downloadCsv(`ce-tee-waitlist-${today()}.csv`, ['Email', 'Profession', 'Trip', 'Signed up'],
+      wl.map((w) => [w.email, professionName(w.profession), w.tripId ? tripName(w) : '', localDay(w.at)]));
+    flash($('#wlCsv'), `Downloaded ${wl.length}`);
+  });
+
   /* ---------- overview controls ---------- */
   $('#withPreview').addEventListener('change', (e) => {
     ui.withPreview = e.target.checked;
@@ -1425,7 +1474,7 @@
   });
 
   /* ---------- views: one at a time, deep-linkable as #overview, #trips, #bookings, #members, #feedback ---------- */
-  const VIEWS = ['overview', 'trips', 'bookings', 'members', 'feedback'];
+  const VIEWS = ['overview', 'trips', 'bookings', 'members', 'feedback', 'waitlist'];
   function route(moveFocus) {
     let v = location.hash.slice(1).toLowerCase();
     if (v === 'reservations' || v === 'res') v = 'bookings';
@@ -1448,7 +1497,8 @@
   let industries = [{ id: 'dentistry', name: 'Dentistry' }];
   fetch('/industries.json').then((r) => r.json()).then((l) => { if (l.length) industries = l; }).catch(() => {});
   const FIELDS = ['name', 'club', 'logo', 'location', 'status', 'industry', 'startDate', 'endDate', 'tagline', 'blurb', 'courseTitle', 'credits', 'courseCode', 'courseFormat', 'instructor', 'courseSummary', 'courseTopics',
-    'architect', 'style', 'par', 'yards', 'golf', 'lodging', 'itinerary', 'travel', 'price', 'deposit', 'balanceDueDate', 'capacity', 'booked', 'image'];
+    'architect', 'style', 'par', 'yards', 'golf', 'lodging', 'itinerary', 'travel', 'price', 'deposit', 'balanceDueDate', 'capacity', 'booked', 'image',
+    'objectives', 'provider', 'approval', 'ceTuition', 'notIncluded', 'cancellation'];
   function openEditor(trip, copy) {
     editing = trip && !copy ? trip.id : null;
     $('#editorTitle').textContent = editing ? 'Edit trip' : copy ? 'Duplicate trip' : 'New trip';
@@ -1517,6 +1567,7 @@
     endDate: (v, f) => (!/^\d{4}-\d{2}-\d{2}$/.test(v) ? 'Pick the last day.' : f.startDate.value && v < f.startDate.value ? 'The last day is before the first day.' : ''),
     courseTitle: (v) => (v.trim() ? '' : 'Add the course title.'),
     balanceDueDate: (v, f) => (!v ? '' : !/^\d{4}-\d{2}-\d{2}$/.test(v) ? 'Pick a date, or leave it empty.' : f.startDate.value && v > f.startDate.value ? 'The balance is due after the trip starts.' : ''),
+    ceTuition: (v, f) => (Number(v) > 0 && Number(f.price.value) > 0 && Number(v) > Number(f.price.value) ? 'The CE tuition is more than the price.' : ''),
     image: (v) => (!v.trim() || /^(\/img\/|\/uploads\/|https:\/\/)/.test(v.trim()) ? '' : 'Use a photo from the library, an upload, or a link starting with https://'),
   };
   // after a failed save, a field's message goes away as soon as it's fixed (new ones wait for the next save)

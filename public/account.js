@@ -129,6 +129,7 @@
             <small>${esc(r.spots)} spot${r.spots > 1 ? 's' : ''} · Paid ${money(paid)} of ${money(total)}</small>
             ${refunded ? '' : `<p class="res-due">${owes ? `Balance <b>${money(balance)}</b>, ${esc(when)}` : 'Paid in full'}</p>`}
             ${owes ? `<div class="res-act"><button class="btn btn-flag" type="button" data-pay="${esc(r.id)}"><span>Pay balance</span></button><p class="res-err" role="alert"></p></div>` : ''}
+            ${refunded || !(r.tripId || r.trip.id) ? '' : `<a class="res-cal" href="/api/trips/${encodeURIComponent(r.tripId || r.trip.id)}/calendar.ics" download>Add to calendar</a>`}
             ${pays.length ? `<details class="res-hist"><summary>Payment history</summary><ul>${pays.map((p) => `
               <li><span>${esc(payDay(p.at))}</span><span>${esc(KIND[p.kind] || 'Payment')}</span><span class="res-amt">${money(p.amount)}${p.refunded ? ` <em>(${money(p.refunded)} refunded)</em>` : ''}</span></li>`).join('')}</ul></details>` : ''}
           </div>

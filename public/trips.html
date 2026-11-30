@@ -31,12 +31,12 @@
 <header class="nav" id="nav">
   <a class="mark" href="/" aria-label="CE &amp; Tee home"><b class="mark-logo" aria-hidden="true"></b><span>CE</span><i>&amp;</i><span>TEE</span></a>
   <nav class="nav-links" id="navLinks" aria-label="Main">
-    <a href="/industries">Industries</a>
-    <a href="/day">Proposed day</a>
-    <a href="/ce">The CE</a>
-    <a href="/instructors">Instructors</a>
     <a href="/trips" aria-current="page">Trips</a>
-    <a href="/trips#faq">Questions</a>
+    <a href="/instructors">Instructors</a>
+    <a href="/ce">The CE</a>
+    <a class="nav-more" href="/day">A day on the trip</a>
+    <a class="nav-more" href="/industries">Industries</a>
+    <a class="nav-more" href="/trips#faq">Questions</a>
   </nav>
   <div class="nav-right">
     <a class="nav-acct" id="navAcct" href="/account">Sign in</a>
@@ -50,10 +50,18 @@
     <div class="trips-head">
       <p class="kicker">The 2027 schedule</p>
       <h1 class="h2"><span class="mask"><span class="load-up" style="--i:0">Pick your</span></span><span class="mask script"><span class="load-up" style="--i:2">trip.</span></span></h1>
-      <p class="trips-sub load" style="--i:3">Three days at a private club: golf every day, dinner-time CE classes, and everything in between. The price covers your stay, golf, food, beverage and the course; travel is not included. Open "Day by day" on a card for the full schedule.</p>
+      <p class="trips-sub load" style="--i:3">Three days at a private club: golf every day and CE classes over dinner. 25 people per trip at most.</p>
     </div>
-    <nav class="pro-filter" id="proFilter" aria-label="Filter by profession"></nav>
+    <nav class="pro-filter" id="proFilter" aria-label="Filter by profession" hidden></nav>
     <div class="stack" id="tripList" aria-busy="true"><span class="sr-only">Loading</span></div>
+    <form class="waitlist" data-waitlist novalidate>
+      <label for="wlTrips">Email me when new dates are posted</label>
+      <div class="waitlist-row">
+        <input id="wlTrips" name="email" type="email" autocomplete="email" inputmode="email" enterkeyhint="send" placeholder="you@practice.com" required>
+        <button class="btn btn-ink" type="submit"><span>Notify me</span></button>
+      </div>
+      <p class="waitlist-msg" role="status"></p>
+    </form>
   </section>
 
   <section class="inc">
@@ -67,7 +75,7 @@
         <li class="rv"><b>Food and beverage</b><span>Every meal from the welcome lunch on, and drinks.</span></li>
         <li class="rv"><b>The CE course</b><span>Every class session and your certificate of completion.</span></li>
       </ul>
-      <p class="pencil inc-note">not included: travel, and tips for caddies or club staff who go above and beyond</p>
+      <p class="inc-note">Not included: travel, and tips for caddies or club staff.</p>
     </div>
   </section>
 
@@ -78,11 +86,14 @@
     </div>
     <div class="faq-list">
       <details class="rv"><summary>Do I need to be a good golfer?</summary><p>No. Rounds are played in tournament-style formats with handicaps, so players of different levels can compete. If you can get around eighteen holes at a reasonable pace, you will fit right in.</p></details>
-      <details class="rv"><summary>How do the CE credits work?</summary><p>Each trip lists its course, instructor and credit hours. Attend the evening sessions and you receive a certificate of completion. Check your state board's rules on continuing education before you book.</p></details>
-      <details class="rv"><summary>What is included in the price?</summary><p>The trip price covers accommodations, golf, food, beverage and the CE course. Travel to and from the club, and tips for caddies or club staff who go above and beyond, are extra.</p></details>
-      <details class="rv"><summary>Can I reserve more than one spot?</summary><p>Yes. You can reserve up to four spots at once from your account.</p></details>
-      <details class="rv"><summary>Do I need an account?</summary><p>Yes. A free account keeps your reservations in one place and lets us send you trip details. You can create one when you reserve.</p></details>
+      <details class="rv"><summary>How do the CE credits work?</summary><p>Each trip lists its course, instructor, credit hours and CE provider. Attend the class sessions and you receive a certificate of completion. <a href="/ce#credit">How credit works</a>.</p></details>
+      <details class="rv"><summary>Will my state board accept the credits?</summary><p>That depends on your board's rules and the provider's approval, which is listed on each trip card. Check with your board before you book.</p></details>
+      <details class="rv"><summary>How do the deposit and balance work?</summary><p>The deposit holds your spot. The balance is due 45 days before the trip, and we email you an invoice for it. You can also pay in full when you reserve.</p></details>
+      <details class="rv"><summary>What if I need to cancel?</summary><p>Each trip card lists its cancellation terms under the Reserve button. Questions: <a href="mailto:support@ce-tee.com">support@ce-tee.com</a>.</p></details>
       <details class="rv"><summary>Is travel included?</summary><p>No. Each trip card has a "Getting there" note under Day by day, with how far the club is from the airport and when to plan your flights.</p></details>
+      <details class="rv"><summary>Can I bring a guest who doesn't golf or take the course?</summary><p>Ask us at <a href="mailto:support@ce-tee.com">support@ce-tee.com</a> before you book. Space at each club is limited.</p></details>
+      <details class="rv"><summary>Can I reserve more than one spot?</summary><p>Yes. You can reserve up to four spots at once.</p></details>
+      <details class="rv"><summary>Do I need an account?</summary><p>Yes. A free account keeps your reservations and receipts in one place. You can create one when you reserve.</p></details>
     </div>
   </section>
 
@@ -97,7 +108,7 @@
 
 <footer class="foot">
   <a class="mark" href="/"><b class="mark-logo" aria-hidden="true"></b><span>CE</span><i>&amp;</i><span>TEE</span></a>
-  <nav class="foot-links" aria-label="Footer"><a href="/industries">Industries</a><a href="/day">Proposed day</a><a href="/ce">The CE</a><a href="/instructors">Instructors</a><a href="/trips">Trips</a><a href="/trips#faq">Questions</a><a href="/account">Account</a><a href="/privacy">Privacy</a></nav>
+  <nav class="foot-links" aria-label="Footer"><a href="/dentists">For dentists</a><a href="/day">A day on the trip</a><a href="/ce">The CE</a><a href="/instructors">Instructors</a><a href="/trips">Trips</a><a href="/trips#faq">Questions</a><a href="/account">Account</a><a href="/privacy">Privacy</a></nav>
   <p>Golf trips with a syllabus. © <span id="year">2026</span></p>
   <button class="motion-toggle" id="motionToggle" type="button" aria-pressed="false">Motion: on</button>
 </footer>
