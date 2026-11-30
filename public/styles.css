@@ -806,14 +806,15 @@ body.menu-open { overflow: hidden; }
 .panel .panel-acts .btn { margin-top: 0; }
 .panel-foot { margin-top: 6px; padding-top: 18px; border-top: 1px solid var(--rule); }
 .profile[data-mode="view"] .form-err:empty { display: none; }
-/* read-only: a quiet field (hairline, no fill), same box as the editable one so the text never moves */
+/* a filled value before "Edit": plain text in a quiet box (same box as the editable one so the text never moves).
+   It can't be clicked, focused or tabbed to; empty fields stay open so you can just add them */
 .field input[readonly] { background: transparent; border-color: var(--rule); cursor: default; }
-.field input[readonly]::placeholder { color: var(--moss); opacity: 1; }
-/* locked (email): greyed out and clearly not a field you can use, with a lock and "Can't be changed" */
-.field-locked { cursor: not-allowed; }
-.field-locked input:disabled { background: var(--paper-2); color: var(--moss); -webkit-text-fill-color: var(--moss); border-color: transparent; opacity: 1; cursor: not-allowed; }
-.field-locked .field-hint { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
-.field-locked .field-hint::before { content: ""; flex: none; width: 13px; height: 13px; background: currentColor;
+.field.is-set { pointer-events: none; user-select: text; }
+.field.is-set input { color: var(--ink); background: transparent; border-color: transparent; padding-left: 0; padding-right: 0; min-height: 0; padding-top: 6px; padding-bottom: 6px; margin-top: 2px; }
+/* locked (email): greyed out, not clickable, with a lock inside the right edge of the box */
+.field-locked { position: relative; pointer-events: none; }
+.field-locked input:disabled { background: var(--paper-2); color: var(--moss); -webkit-text-fill-color: var(--moss); border-color: transparent; opacity: 1; padding-right: 46px; }
+.field-locked .field-lock { position: absolute; right: 16px; bottom: 17px; width: 15px; height: 15px; color: var(--moss); background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / contain no-repeat; }
 /* password form: grows open from the "Reset password" button just above it, closes quicker than it opens */

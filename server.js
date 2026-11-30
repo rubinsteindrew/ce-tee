@@ -57,6 +57,8 @@ const FILES = {
   tokens: path.join(DATA, 'tokens.json'),
   holds: path.join(DATA, 'holds.json'),   // spots held while someone is on the Stripe checkout page
   feedback: path.join(DATA, 'feedback.json'),   // post-trip star ratings and comments
+  analytics: path.join(DATA, 'analytics.json'), // page views / unique visitors per day (no cookies, no IPs stored)
+  activity: path.join(DATA, 'activity.json'),   // what happened on the site, newest first (for the admin desk)
 };
 // photos and logos uploaded from the admin desk live beside the data (on Render, the persistent disk),
 // so a redeploy of the code never wipes them. Served at /uploads/<file>.
@@ -76,6 +78,51 @@ const write = (name, value) => {
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
   fs.renameSync(tmp, FILES[name]);
 };
+
+// ---- site analytics and activity log (for the admin desk) ---------------------------
+// Visits: page views and unique visitors per day. No cookies and no IP addresses are stored: a visitor is a
+// hash of IP + browser with a random salt that lives only in memory and changes every day, so it can't be
+// reversed or linked across days. Bots and link-preview fetches aren't counted.
+const analytics = (() => { const v = read('analytics'); return v && !Array.isArray(v) && v.days ? v : { days: {} }; })();
+const activity = (() => { const v = read('activity'); return Array.isArray(v) ? v : []; })();
+let statsDirty = false, activityDirty = false, saltDay = '', salt = '', seenToday = new Set();
+const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|curl|wget|python|node-fetch|headless|monitor|uptime|render/i;
+function trackView(req, pathname) {
+  const ua = String(req.headers['user-agent'] || '');
+  if (!ua || BOT.test(ua) || /prefetch|prerender/i.test(String(req.headers['sec-purpose'] || req.headers.purpose || ''))) return;
+  if (/^\/(admin|dev)(\/|$)/.test(pathname)) return;
+  const today = new Date().toISOString().slice(0, 10);
+  if (saltDay !== today) { saltDay = today; salt = crypto.randomBytes(16).toString('hex'); seenToday = new Set(); }
+  const d = analytics.days[today] || (analytics.days[today] = { views: 0, visitors: 0, paths: {}, referrers: {} });
+  d.views++;
+  const who = crypto.createHash('sha256').update(salt + clientIp(req) + ua).digest('hex').slice(0, 24);
+  if (!seenToday.has(who)) { seenToday.add(who); d.visitors++; }
+  const p = pathname.slice(0, 80);
+  if (Object.keys(d.paths).length < 300 || d.paths[p]) d.paths[p] = (d.paths[p] || 0) + 1;
+  try {
+    const ref = new URL(String(req.headers.referer || '')).hostname.replace(/^www\./, '');
+    if (ref && ref !== String(req.headers.host || '').split(':')[0].replace(/^www\./, '') && (Object.keys(d.referrers).length < 100 || d.referrers[ref])) d.referrers[ref] = (d.referrers[ref] || 0) + 1;
+  } catch { /* no or bad referer */ }
+  statsDirty = true;
+}
+// Activity: one line per thing that happened (sign-ups, sign-ins, checkouts, payments, refunds, feedback, admin edits)
+function logEvent(type, fields = {}) {
+  const e = { at: new Date().toISOString(), type };
+  for (const k of ['name', 'email', 'tripId', 'tripName', 'amount', 'detail']) if (fields[k] !== undefined && fields[k] !== '') e[k] = fields[k];
+  activity.unshift(e);
+  if (activity.length > 5000) activity.length = 5000;
+  activityDirty = true;
+}
+function flushStats() {
+  if (statsDirty) {
+    const cutoff = new Date(Date.now() - 800 * 864e5).toISOString().slice(0, 10);
+    for (const k of Object.keys(analytics.days)) if (k < cutoff) delete analytics.days[k];
+    write('analytics', analytics); statsDirty = false;
+  }
+  if (activityDirty) { write('activity', activity); activityDirty = false; }
+}
+setInterval(flushStats, 30_000).unref();
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { flushStats(); } finally { process.exit(0); } });
 
 // ---- trips -----------------------------------------------------------------
 const TRIP_FIELDS = {
@@ -287,7 +334,7 @@ async function sendSurveys(tripId, { resend = false } = {}) {
   const now = new Date().toISOString();
   for (const r of reservations) if (r.tripId === tripId && seen.has(r.email)) r.surveySentAt = now;
   write('reservations', reservations);
-  if (sent) { const all = read('trips'), tt = all.find((x) => x.id === tripId); tt.surveySentAt = now; write('trips', all); }
+  if (sent) { const all = read('trips'), tt = all.find((x) => x.id === tripId); tt.surveySentAt = now; write('trips', all); logEvent('survey_sent', { tripId, tripName: t.name, amount: sent, detail: `${sent} guest${sent > 1 ? 's' : ''}` }); }
   return sent;
 }
 // Hourly: send the morning after a trip's last day (from 15:00 UTC, about 9–10am US Central), for trips that ended
@@ -378,6 +425,9 @@ function recordReservation(entry) {
   if (hasSession(reservations, entry.stripeSession)) return false;
   reservations.push({ id: crypto.randomUUID(), createdAt: new Date().toISOString(), status: entry.demo ? 'demo' : 'paid', ...entry });
   write('reservations', reservations);
+  const first = (entry.payments && entry.payments[0]) || {};
+  logEvent('payment', { name: entry.name, email: entry.email, tripId: entry.tripId, tripName: entry.tripName, amount: first.amount != null ? first.amount : entry.deposit,
+    detail: (first.kind || 'deposit') + (entry.demo ? ' (preview)' : '') });
   const trips = read('trips');
   const trip = trips.find((t) => t.id === entry.tripId);
   if (trip) { trip.booked = (trip.booked || 0) + entry.spots; write('trips', trips); }
@@ -421,6 +471,8 @@ function addPayment(reservationId, payment) {
   if (!r || (payment.session && hasSession(reservations, payment.session))) return false;
   r.payments = [...paymentsOf(r), payment];
   write('reservations', reservations);
+  logEvent('payment', { name: r.name, email: r.email, tripId: r.tripId, tripName: r.tripName, amount: payment.amount,
+    detail: (payment.kind || 'balance') + (payment.demo ? ' (preview)' : payment.outOfBand ? ' (marked paid in Stripe)' : '') });
   return true;
 }
 
@@ -477,6 +529,9 @@ function refundPayment(paymentIntent, refundedDollars) {
   const reservations = read('reservations');
   const r = reservations.find((x) => paymentsOf(x).some((p) => p.paymentIntent === paymentIntent));
   if (!r) return;
+  const before = paymentsOf(r).find((p) => p.paymentIntent === paymentIntent);
+  const newly = Math.min(before.amount, refundedDollars) - (before.refunded || 0);
+  if (newly > 0) logEvent('refund', { name: r.name, email: r.email, tripId: r.tripId, tripName: r.tripName, amount: newly, detail: before.kind });
   r.payments = paymentsOf(r).map((p) => (p.paymentIntent === paymentIntent ? { ...p, refunded: Math.min(p.amount, refundedDollars) } : p));
   const left = r.payments.reduce((n, p) => n + p.amount - (p.refunded || 0), 0);
   const freeSpots = left <= 0 && r.status !== 'refunded';
@@ -592,6 +647,7 @@ async function api(req, res, url) {
       practice: String(b.practice || '').trim().slice(0, 160), phone: String(b.phone || '').trim().slice(0, 40),
     };
     users.push(user); write('users', users);
+    logEvent('signup', { name, email });
     await sendVerify(req, user);
     return send(res, 201, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(req, user) });
   }
@@ -603,7 +659,8 @@ async function api(req, res, url) {
     const user = read('users').find((u) => u.email === email);
     if (user && !user.hash) return send(res, 401, { error: 'This account signs in with Google. Use the Google button above.' });
     const ok = user ? await checkPassword(user, String(b.password || '')) : (await scrypt('x', 'pad'), false);
-    if (!ok) return send(res, 401, { error: 'That email and password don\'t match.' });
+    if (!ok) { logEvent('login_failed', { email }); return send(res, 401, { error: 'That email and password don\'t match.' }); }
+    logEvent('login', { name: user.name, email });
     return send(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(req, user) });
   }
 
@@ -644,6 +701,7 @@ async function api(req, res, url) {
     if (!c.email_verified || !validEmail(email)) return fail('google-unverified');
     const users = read('users');
     let u = users.find((x) => x.googleId === c.sub) || users.find((x) => x.email === email);
+    logEvent(u ? 'login' : 'signup', { name: (u && u.name) || String(c.name || ''), email, detail: 'Google' });
     if (!u) {
       u = { id: crypto.randomUUID(), name: String(c.name || email.split('@')[0]).slice(0, 120), email, verified: true, sessionVersion: 0, createdAt: new Date().toISOString(), practice: '', phone: '' };
       users.push(u);
@@ -665,6 +723,7 @@ async function api(req, res, url) {
     const users = read('users'), u = users.find((x) => x.id === id);
     if (!u) return send(res, 400, { error: 'Account not found.' });
     u.verified = true; write('users', users);
+    logEvent('verified', { name: u.name, email: u.email });
     return send(res, 200, { user: publicUser(u) }, { 'Set-Cookie': sessionCookie(req, u) });
   }
 
@@ -697,6 +756,7 @@ async function api(req, res, url) {
     if (!u) return send(res, 400, { error: 'Account not found.' });
     Object.assign(u, await hashPassword(b.password), { verified: true, sessionVersion: (u.sessionVersion || 0) + 1 });
     write('users', users);
+    logEvent('password_reset', { name: u.name, email: u.email });
     return send(res, 200, { user: publicUser(u) }, { 'Set-Cookie': sessionCookie(req, u) });
   }
 
@@ -721,6 +781,7 @@ async function api(req, res, url) {
     const entry = { id: mine ? mine.id : crypto.randomUUID(), reservationId: rid, tripId: r.tripId, tripName: t.name || r.tripName || '', userId: r.userId || '',
       name: r.name || '', email: r.email || '', rating, comment, at: new Date().toISOString() };
     write('feedback', mine ? all.map((f) => (f === mine ? entry : f)) : [...all, entry]);
+    logEvent('feedback', { name: entry.name, email: entry.email, tripId: entry.tripId, tripName: entry.tripName, amount: rating, detail: `${rating} star${rating > 1 ? 's' : ''}${comment ? ' + comment' : ''}` });
     return send(res, 200, { ok: true });
   }
 
@@ -812,6 +873,7 @@ async function api(req, res, url) {
     const plan = b.plan === 'full' && trip.payInFull ? 'full' : 'deposit';
     const perSpot = plan === 'full' ? trip.price : trip.deposit;
     const total = trip.price * spots;
+    logEvent('checkout_started', { name: me.name, email: me.email, tripId: trip.id, tripName: trip.name, amount: perSpot * spots, detail: `${plan}, ${spots} spot${spots > 1 ? 's' : ''}` });
 
     if (!STRIPE_SECRET_KEY) {
       const amount = perSpot * spots;
@@ -869,6 +931,8 @@ async function api(req, res, url) {
       const stale = activeHolds().filter(mine);
       releaseHolds(mine);
       for (const h of stale) stripe('POST', `/checkout/sessions/${h.session}/expire`).catch(() => {});
+      const t = read('trips').find((x) => x.id === tripId);
+      logEvent('checkout_cancelled', { name: me.name, email: me.email, tripId, tripName: t ? t.name : '' });
     }
     return redirect(res, /^[a-z0-9-]{1,80}$/.test(tripId) ? `/trips?checkout=cancelled#trip-${tripId}` : '/trips');
   }
@@ -927,7 +991,10 @@ async function api(req, res, url) {
       const trips = read('trips');
       const reservations = read('reservations').map((r) => { const l = ledger(r, trips); return { ...r, status: r.status || (r.demo ? 'demo' : 'paid'), total: l.total, paid: l.paid, balance: l.balance, paidInFull: l.paidInFull, payments: paymentsOf(r) }; });
       const feedback = read('feedback').sort((a, b) => b.at.localeCompare(a.at));
-      return send(res, 200, { trips, reservations, feedback, users, images, logos, holds: activeHolds(), adminDomain: ADMIN_DOMAIN, payments: STRIPE_SECRET_KEY ? 'live' : 'demo', paymentsMode: STRIPE_MODE });
+      flushStats();
+      const since = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
+      const days = Object.fromEntries(Object.entries(analytics.days).filter(([k]) => k >= since));
+      return send(res, 200, { trips, reservations, feedback, analytics: { days }, activity: activity.slice(0, 1000), users, images, logos, holds: activeHolds(), adminDomain: ADMIN_DOMAIN, payments: STRIPE_SECRET_KEY ? 'live' : 'demo', paymentsMode: STRIPE_MODE });
     }
     // upload a course photo or club logo: the raw file is the request body, ?kind=photo|logo
     if (route === 'POST /api/admin/upload') {
@@ -948,6 +1015,7 @@ async function api(req, res, url) {
       while (trips.some((t) => t.id === id)) id += '-' + crypto.randomBytes(2).toString('hex');
       trip.id = id; trip.updatedBy = me.email; trip.updatedAt = new Date().toISOString();
       trips.push(trip); write('trips', trips);
+      logEvent('trip_saved', { name: me.name, email: me.email, tripId: trip.id, tripName: trip.name, detail: 'created' });
       return send(res, 201, { trip });
     }
     // send the post-trip feedback email now (normally automatic the day after the trip)
@@ -964,13 +1032,16 @@ async function api(req, res, url) {
       if (req.method === 'PUT') {
         const b = await jsonBody(req);
         if (!b) return send(res, 400, { error: 'Bad request.' });
+        const was = trips[i].status;
         try { trips[i] = { ...cleanTrip(b, trips[i]), id: trips[i].id, updatedBy: me.email, updatedAt: new Date().toISOString() }; } catch (e) { return send(res, 400, { error: e.message }); }
         write('trips', trips);
+        logEvent('trip_saved', { name: me.name, email: me.email, tripId: trips[i].id, tripName: trips[i].name, detail: was !== trips[i].status ? `${was} → ${trips[i].status}` : 'edited' });
         return send(res, 200, { trip: trips[i] });
       }
       if (req.method === 'DELETE') {
         if (trips[i].status !== 'archived') return send(res, 400, { error: 'Archive a trip before deleting it.' });
         if (read('reservations').some((r) => r.tripId === trips[i].id)) return send(res, 400, { error: 'This trip has reservations, so it stays in the archive.' });
+        logEvent('trip_deleted', { name: me.name, email: me.email, tripId: trips[i].id, tripName: trips[i].name });
         trips.splice(i, 1); write('trips', trips);
         return send(res, 200, { ok: true });
       }
@@ -1031,6 +1102,7 @@ function serveStatic(req, res, url) {
       ...(ext === '.html' ? { 'X-Frame-Options': 'DENY' } : {}),
     });
     if (req.method === 'HEAD') return res.end();
+    if (ext === '.html') trackView(req, url.pathname);
     fs.createReadStream(file).pipe(res);
   });
 }

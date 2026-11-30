@@ -214,15 +214,26 @@
     profile = { name: u.name || '', practice: u.practice || '', phone: u.phone || '' };
     EDITABLE.forEach((k) => { formProfile[k].value = profile[k]; });
   }
+  // View mode: filled values are plain text (not clickable or focusable) until "Edit"; empty ones stay open so they
+  // can be added straight away, and Save/Cancel appear as soon as something is typed into them.
+  const ADD = { name: 'Add your name', practice: 'Add your practice', phone: 'Add a phone number' };
+  const dirty = () => EDITABLE.some((k) => formProfile[k].value.trim() !== profile[k]);
   function setMode(edit, focus) {
     clearTimeout(toView); toView = 0;
     const moveFocus = focus && (edit || lostFocus(formProfile)) && document.activeElement !== pwReveal;
     unsaved(formProfile);
     formProfile.dataset.mode = edit ? 'edit' : 'view';
-    EDITABLE.forEach((k) => { const i = formProfile[k]; i.readOnly = !edit; i.placeholder = edit || k === 'name' ? '' : 'Not added'; });
+    EDITABLE.forEach((k) => {
+      const i = formProfile[k], open = edit || !profile[k];
+      i.readOnly = !open; i.tabIndex = open ? 0 : -1;
+      i.closest('.field').classList.toggle('is-set', !open);
+      i.placeholder = open && !edit ? ADD[k] : '';
+    });
     editBtn.hidden = edit; $('#profileActs').hidden = !edit; $('#profileCancel').hidden = false;
     if (moveFocus) (edit ? formProfile.name : editBtn).focus();
   }
+  // typing into an empty field (without "Edit") brings up Save/Cancel
+  formProfile.addEventListener('input', () => { if (!editing() && !F.isBusy(formProfile)) $('#profileActs').hidden = !dirty(); });
   function applyPw(has) {
     hasPw = has;
     $('#pwCurrent').hidden = !has; $('#pwNote').hidden = has;
@@ -264,10 +275,10 @@
 
   // profile: read-only values until "Edit"; email is never editable here (it is the sign-in)
   // in view mode Enter on a value does nothing (registered before F.handle, so it runs first)
-  formProfile.addEventListener('submit', (e) => { if (!editing()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  formProfile.addEventListener('submit', (e) => { if (!editing() && !dirty()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   editBtn.addEventListener('click', () => setMode(true, true));
   $('#profileCancel').addEventListener('click', () => { if (F.isBusy(formProfile)) return; fillProfile(profile); F.clearErrors(formProfile); setMode(false, true); });
-  formProfile.addEventListener('keydown', (e) => { if (e.key === 'Escape' && editing() && !F.isBusy(formProfile)) { e.preventDefault(); $('#profileCancel').click(); } });
+  formProfile.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (editing() || dirty()) && !F.isBusy(formProfile)) { e.preventDefault(); $('#profileCancel').click(); } });
   F.handle(formProfile, {
     rules: { name: R.required('Your name can’t be empty.') },
     label: 'Saving…',

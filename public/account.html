@@ -132,7 +132,7 @@
             <button class="btn btn-ink btn-small" id="profileEdit" type="button"><span>Edit</span></button>
           </div>
           <label class="field">Full name<input name="name" autocomplete="name" autocapitalize="words" enterkeyhint="next" maxlength="120" required readonly></label>
-          <label class="field field-locked">Email <small id="emailState"></small><input name="email" type="email" autocomplete="email" spellcheck="false" disabled><small class="field-hint">Can’t be changed</small></label>
+          <label class="field field-locked">Email <small id="emailState"></small><input name="email" type="email" autocomplete="email" spellcheck="false" disabled aria-describedby="emailLock"><span class="field-lock" id="emailLock" role="img" aria-label="Can’t be changed"></span></label>
           <label class="field">Practice<input name="practice" autocomplete="organization" autocapitalize="words" enterkeyhint="next" readonly></label>
           <label class="field">Phone<input name="phone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="done" readonly></label>
           <div class="panel-acts" id="profileActs" hidden>

@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <style>html{background:#eef3f9;color:#162644;color-scheme:light}</style>
+<script>
+  // same motion rule as app.js (which this page doesn't load): reduced motion means calm, unless switched back on in the footer
+  try { const m = localStorage.getItem('ce-motion'); if (m === 'calm' || (m !== 'full' && matchMedia('(prefers-reduced-motion: reduce)').matches)) document.documentElement.classList.add('calm'); } catch (e) {}
+</script>
 <title>Admin — CE &amp; Tee</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,50 +28,225 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/styles.css">
 <style>
+  /* chart tokens. Two series slots, validated with the dataviz validator against the card surface (#f9fbfe):
+     s1 navy-blue oklch(48% .11 262) = #3a5c9b (6.6:1), s2 Alpenglow #f57e6f (2.5:1, so every chart that uses it
+     prints its figures and has a table view). Worst adjacent CVD ΔE 22.1, normal-vision ΔE 33.7. */
+  :root { --s1: oklch(48% .11 262); --s2: var(--flag); --track: var(--paper-2); --grid: var(--paper-2); --axis: var(--rule); }
   body { font-size: 15px; min-height: 100vh; }
-  .wrap { max-width: 1280px; margin: 0 auto; padding: 22px clamp(14px, 3vw, 40px) 80px; }
-  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 18px; border-bottom: 2px solid var(--ink); }
-  .top h1 { font: 800 clamp(2.4rem, 5vw, 3.6rem)/.85 var(--head); font-stretch: 62%; text-transform: uppercase; }
-  .top h1 span { color: var(--flag-dk); }
-  .top-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .num, .tbl td.n { font-family: var(--label); font-variant-numeric: tabular-nums; }
+  .sub { color: var(--moss); font-size: 13.5px; }
+  .nowrap { white-space: nowrap; }
+
+  /* ---------- header ---------- */
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px clamp(16px, 3vw, 32px); background: var(--card); border-bottom: 1px solid var(--rule); }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand .mark { font-size: 22px; color: var(--ink); }
+  .brand h1 { font: 800 1.9rem/.9 var(--head); font-stretch: 62%; text-transform: uppercase; padding-left: 14px; border-left: 1px solid var(--rule); }
+  .top-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .who { color: var(--moss); font-size: 13.5px; }
-  .tag { font: 600 13px/1 var(--body); letter-spacing: 0; text-transform: none; padding: 7px 10px; border-radius: 6px; border: 1.5px solid currentColor; white-space: nowrap; display: inline-block; }
-  .tag.published { color: var(--ink); background: var(--cloud); border-color: var(--cloud); } .tag.draft { color: var(--moss); } .tag.soldout { color: var(--flag-dk); } .tag.archived { color: var(--moss); background: var(--paper-2); border-color: var(--paper-2); }
+  .mode { font: 600 14px/1 var(--body); padding: 9px 11px; border-radius: 6px; border: 1.5px solid var(--rule-2); color: var(--moss); white-space: nowrap; }
+  .mode-live { background: var(--flag); border-color: var(--flag); color: var(--ink); }
+  .mode-test { background: var(--cloud); border-color: var(--cloud); color: var(--ink); }
+
+  /* ---------- buttons, tags, controls ---------- */
   .btn { padding: 12px 18px; font-size: 13px; }
-  .btn-sm { min-height: 40px; padding: 8px 12px; font-size: 13px; border-color: var(--rule-2); color: var(--ink); background: var(--card); }
+  .btn-sm { min-height: 44px; padding: 8px 12px; font-size: 13px; border-color: var(--rule-2); color: var(--ink); background: var(--card); }
   .btn-sm::before { background: var(--ink); }
   @media (hover: hover) and (pointer: fine) { .btn-sm:hover { color: var(--paper); } }
-  @media (pointer: coarse) { .btn-sm { min-height: 44px; } }
-  .btn-danger { color: var(--flag-dk); }
-  .tabs { margin: 22px 0 18px; max-width: 520px; }
-  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-  .filters { display: flex; gap: 6px; }
+  .tag { font: 600 13px/1 var(--body); letter-spacing: 0; text-transform: none; padding: 7px 9px; border-radius: 6px; border: 1.5px solid currentColor; white-space: nowrap; display: inline-block; }
+  .tag.published, .tag.full { color: var(--ink); background: var(--cloud); border-color: var(--cloud); }
+  .tag.draft, .tag.preview, .tag.google { color: var(--moss); }
+  .tag.soldout { color: var(--flag-dk); }
+  .tag.archived, .tag.refunded, .tag.owed { color: var(--moss); background: var(--paper-2); border-color: var(--paper-2); }
+  .tag.owed { color: var(--ink); }
+  .tag.admin { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; }
   .chip { min-height: 44px; border: 1.5px solid var(--rule-2); background: var(--card); border-radius: 8px; padding: 8px 14px; cursor: pointer; font: 600 14px/1 var(--body); letter-spacing: 0; transition: background-color var(--fast) var(--ease-out), color var(--fast) var(--ease-out), transform var(--fast) var(--ease-out); }
   .chip:active { transform: scale(.97); }
   .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .filters { display: flex; gap: 6px; }
+  .ctl { min-height: 44px; padding: 10px 12px; border: 1.5px solid var(--rule-2); border-radius: 8px; background: var(--card); color: var(--ink); font: 400 16px/1.2 var(--body); max-width: 100%; }
+  .ctl:focus-visible { outline: 2px solid var(--flag); outline-offset: 2px; }
+  .ctl-wrap { display: flex; flex-direction: column; gap: 5px; font: 500 13.5px/1.2 var(--body); color: var(--moss); }
+  .search { width: min(100%, 300px); }
+  .check { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font: 500 14.5px/1.3 var(--body); cursor: pointer; }
+  .check input { width: 20px; height: 20px; margin: 0; flex: none; }
+  .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--paper-2); }
+  .seg button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--moss); font: 600 14px/1 var(--body); cursor: pointer; transition: background-color var(--fast) var(--ease-out), color var(--fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  @media (hover: hover) and (pointer: fine) { .seg button:not([aria-pressed="true"]):hover, .chip:not([aria-pressed="true"]):hover { color: var(--ink); background: oklch(27.2% .060 262 / .06); } }
+  .lnk { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--rule-2); text-underline-offset: 3px; }
+  @media (hover: hover) and (pointer: fine) { .lnk:hover { text-decoration-color: var(--ink); } }
+
+  /* ---------- layout: header, a left rail (a scrolling bar on phones), one view at a time ---------- */
+  .shell { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 28px; max-width: 1360px; margin: 0 auto; padding: 22px clamp(16px, 3vw, 32px) 80px; }
+  .rail { position: sticky; top: 16px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
+  .rail a { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: 8px; text-decoration: none; font: 600 15px/1.2 var(--body); color: var(--moss); transition: background-color var(--fast) var(--ease-out), color var(--fast) var(--ease-out); }
+  .rail a[aria-current="page"] { background: var(--ink); color: var(--paper); }
+  .rail .count { font: 500 13px/1 var(--label); opacity: .85; }
+  @media (hover: hover) and (pointer: fine) { .rail a:not([aria-current="page"]):hover { color: var(--ink); background: oklch(27.2% .060 262 / .06); } }
+  @media (max-width: 999px) {
+    .shell { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 0; }
+    .rail { top: 0; z-index: 5; flex-direction: row; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * clamp(16px, 3vw, 32px)); padding: 8px clamp(16px, 3vw, 32px); background: var(--paper); border-bottom: 1px solid var(--rule); }
+    .rail::-webkit-scrollbar { display: none; }
+    .rail a { flex: none; }
+  }
+  .vhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; }
+  .vh { font: 800 2.3rem/.9 var(--head); font-stretch: 62%; text-transform: uppercase; }
+  .vh:focus { outline: none; }
+  .vh2 { font: 800 1.7rem/.9 var(--head); font-stretch: 62%; text-transform: uppercase; }
+  .tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 12px; }
+  .tools .grow { margin-left: auto; }
+  .count-line { color: var(--moss); font-size: 14px; margin: 0 0 10px; min-height: 1.4em; }
+  .note { color: var(--moss); font-size: 14px; margin: -4px 0 14px; }
+  .note b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- cards, tiles ---------- */
+  .card { background: var(--card); border-radius: 10px; box-shadow: 0 0 0 1px var(--rule); padding: 18px 20px; min-width: 0; }
+  .card h3 { font: 600 16.5px/1.3 var(--body); }
+  .card .q { color: var(--moss); font-size: 14px; margin: 2px 0 14px; }
+  .card-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+  .stack { display: grid; gap: 16px; }
+  .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .g-wide { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  @media (max-width: 1180px) { .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 860px) { .g2, .g3, .g-wide { grid-template-columns: minmax(0, 1fr); } }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi { background: var(--card); border-radius: 10px; box-shadow: 0 0 0 1px var(--rule); padding: 16px 18px; min-width: 0; }
+  .kpi .kl { font: 500 14px/1.3 var(--body); color: var(--moss); }
+  .kpi .kv { display: block; font: 600 clamp(1.45rem, 2.6vw, 1.95rem)/1.15 var(--label); font-variant-numeric: tabular-nums; margin: 6px 0 4px; overflow-wrap: anywhere; }
+  .kpi .ks { font-size: 13.5px; color: var(--moss); line-height: 1.4; }
+  .kpi .sk + .sk { margin-top: 8px; }
+  .empty-msg { padding: 22px 8px; color: var(--moss); text-align: center; text-wrap: pretty; }   /* a single short message: centred */
+
+  /* ---------- balances to collect ---------- */
+  .dues { list-style: none; margin: 0; padding: 0; }
+  .due { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: start; padding: 10px 12px; border-top: 1px solid var(--paper-2); }
+  .due:first-child { border-top: 0; }
+  .due b { font-weight: 600; }
+  .due-r { text-align: right; }
+  .due-r .num { font-weight: 600; font-size: 15.5px; }
+  .due.late { background: var(--flag-tint); border-radius: 8px; border-top-color: transparent; box-shadow: inset 3px 0 var(--flag-dk); }
+  .due.late + .due { border-top-color: transparent; }
+  .late-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--flag-dk); font-weight: 600; }
+  .late-tag svg { width: 14px; height: 14px; flex: none; }
+  .more-row { margin-top: 6px; }
+
+  /* ---------- meter lists (occupancy, averages): name and figure, bar underneath ---------- */
+  .ml { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .ml li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head fig" "bar bar"; gap: 6px 12px; align-items: end; }
+  .ml .h { grid-area: head; min-width: 0; }
+  .ml .h b { font-weight: 600; }
+  .ml .f { grid-area: fig; font: 500 14px/1.2 var(--label); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .ml .mbar { grid-area: bar; }
+  .mbar { display: flex; height: 10px; border-radius: 4px; background: var(--track); overflow: hidden; }
+  .mbar i { display: block; height: 100%; flex: none; }
+  .mbar .s1 { background: var(--s1); }
+  .mbar .s2 { background: var(--s2); }
+  .mbar .s1 + .s2 { border-left: 2px solid var(--card); }   /* the 2px surface gap between touching segments */
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; font-size: 14px; color: var(--moss); }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+  .sw.s1 { background: var(--s1); } .sw.s2 { background: var(--s2); }
+
+  /* one whole split into parts: the tall segmented bar */
+  .tall { display: flex; gap: 2px; height: 28px; margin: 4px 0 2px; }
+  .tall i { display: flex; align-items: center; min-width: 0; padding: 0 8px; border-radius: 4px; font: 600 13px/1 var(--label); font-style: normal; font-variant-numeric: tabular-nums; }
+  .tall .s1 { background: var(--s1); color: var(--card); }
+  .tall .s2 { background: var(--s2); color: var(--ink); }
+  .facts { display: grid; gap: 4px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--paper-2); font-size: 14.5px; }
+  .facts .num { font-weight: 600; }
+
+  /* horizontal bars (rating distribution): square at the baseline, 4px rounded data end */
+  .hb { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .hb li { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) 6.4em; align-items: center; gap: 10px; min-height: 26px; font-size: 14px; }
+  .hb .tr { height: 14px; }
+  .hb .tr i { display: block; height: 100%; background: var(--s1); border-radius: 0 4px 4px 0; }
+  .hb .f { font: 500 13.5px/1 var(--label); font-variant-numeric: tabular-nums; color: var(--ink); }
+
+  /* ---------- charts (inline SVG, drawn to the card's width) ---------- */
+  .chart { position: relative; height: 196px; touch-action: pan-y; border-radius: 6px; }
+  .chart svg { display: block; overflow: visible; }
+  .chart .gl { stroke: var(--grid); }
+  .chart .bl { stroke: var(--axis); }
+  .chart .tk { fill: var(--moss); font: 400 12px var(--label); font-variant-numeric: tabular-nums; }
+  .chart .dl { fill: var(--ink); font: 600 12px var(--label); font-variant-numeric: tabular-nums; }
+  .chart .col { fill: var(--s1); }
+  .chart .col.dim { opacity: .4; }
+  .chart .area { fill: var(--s1); opacity: .1; }
+  .chart .ln { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .dot, .chart .hd { fill: var(--s1); stroke: var(--card); stroke-width: 2; }
+  .chart .xh { stroke: var(--rule-2); }
+  .ch-empty { height: 100%; display: grid; place-items: center; padding: 0 16px; text-align: center; color: var(--moss); background: var(--paper); border-radius: 8px; }
+  .tip { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; display: flex; flex-direction: column; gap: 2px; max-width: 240px; padding: 8px 10px; border-radius: 8px; background: var(--ink); color: var(--paper); font: 400 13px/1.35 var(--body); }
+  .tip b { font: 600 14px/1.3 var(--label); font-variant-numeric: tabular-nums; }
+  .tip span { color: var(--haze); }
+  .tview { margin-top: 10px; font-size: 14px; }
+  .tview summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--moss); font-weight: 500; }
+  .tview .tbl th, .tview .tbl td { padding: 8px 10px; }
+  .tview .scrolly { max-height: 260px; overflow: auto; }
+
+  /* satisfaction */
+  .big { font: 600 2.4rem/1 var(--label); font-variant-numeric: tabular-nums; margin-right: 8px; }
+  .sat-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+  .meter-row { margin-top: 18px; }
+  .meter-row .mbar { margin-top: 8px; }
+  .cms { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .cms blockquote { margin: 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--cloud); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; text-wrap: pretty; }
+  .cms .sub { margin-top: 4px; padding-left: 15px; }
+
+  /* ---------- tables ---------- */
   .scroll { overflow-x: auto; background: var(--card); border-radius: 10px; box-shadow: 0 0 0 1px var(--rule); }
   .tbl { width: 100%; border-collapse: collapse; }
-  .tbl th { font: 600 13px/1 var(--body); letter-spacing: 0; text-transform: none; color: var(--moss); text-align: left; padding: 14px 12px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  .tbl th { font: 600 13.5px/1.2 var(--body); letter-spacing: 0; text-transform: none; color: var(--moss); text-align: left; padding: 14px 12px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
   .tbl td { padding: 12px; border-bottom: 1px solid var(--paper-2); vertical-align: middle; }
   .tbl tr:last-child td { border-bottom: 0; }
-  .tbl td.n, .tbl th.n { text-align: right; font-variant-numeric: tabular-nums; }
-  .tbl .thumb { width: 64px; height: 48px; object-fit: cover; border-radius: 8px; display: block; }
+  .tbl td.n, .tbl th.n { text-align: right; }
+  .tbl td.n { font-size: 14px; }
+  .tbl .thumb { width: 64px; height: 48px; object-fit: cover; border-radius: 8px; display: block; background: var(--paper-2); }
   .tbl .name { font: 800 1.35rem/1 var(--head); font-stretch: 62%; text-transform: uppercase; }
-  .tbl .sub { color: var(--moss); font-size: 13px; }
-  .acts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-  .empty { padding: 28px; color: var(--moss); }
-  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 22px; border: 0; }
-  .stat .sk + .sk { margin-top: 8px; }
   .tbl td .sk + .sk { margin-top: 6px; }
   .tbl td.n .sk { margin-left: auto; }
-  .stat { background: var(--card); border-radius: 10px; padding: 16px 18px; box-shadow: 0 0 0 1px var(--rule); border: 0 !important; }
-  .stat b { display: block; font: 800 2.6rem/.85 var(--head); font-stretch: 62%; font-variant-numeric: tabular-nums; }
-  .stat span { font-size: 13px; color: var(--moss); }
+  .tbl th.sortable { padding: 0; }
+  .sort { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: inherit; }
+  th.n .sort { justify-content: flex-end; }
+  .sort::after { content: ""; width: 0; height: 0; border: 4px solid transparent; opacity: 0; }
+  th[aria-sort="ascending"] .sort::after { border-bottom: 5px solid currentColor; border-top-width: 0; opacity: 1; }
+  th[aria-sort="descending"] .sort::after { border-top: 5px solid currentColor; border-bottom-width: 0; opacity: 1; }
+  th[aria-sort] .sort { color: var(--ink); }
+  .sort:focus-visible { outline-offset: -3px; }
+  .acts { display: flex; gap: 6px; justify-content: flex-end; }
+  .empty { padding: 28px; color: var(--moss); }
+  .spots { min-width: 120px; }
+  .spots .mbar { margin-bottom: 6px; }
+  .stars { font-size: 17px; line-height: 1; letter-spacing: 2px; white-space: nowrap; }
+  .stars b { font-weight: 400; color: var(--ink); }
+  .stars i { font-style: normal; color: var(--rule-2); }
+  .avg { font: 600 15px/1 var(--label); font-variant-numeric: tabular-nums; }
+  .avg-line { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .fb-comment { min-width: 16em; max-width: 46em; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+  .owe-late { color: var(--flag-dk); font-weight: 600; }
+
+  /* ---------- row menu: grows from its trigger ---------- */
+  .menu { position: fixed; z-index: 50; min-width: 220px; padding: 6px; border-radius: 10px; background: var(--card); box-shadow: 0 0 0 1px var(--rule), 0 14px 34px -14px oklch(22.5% .050 263 / .45);
+    transform-origin: top right; transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out); }
+  @starting-style { .menu { opacity: 0; transform: scale(.95); } }
+  .menu button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 6px; background: none; color: var(--ink); text-align: left; font: 500 15px/1.2 var(--body); cursor: pointer; }
+  .menu button.danger { color: var(--flag-dk); }
+  .menu button:focus-visible { outline-offset: -2px; }
+  .menu hr { border: 0; border-top: 1px solid var(--paper-2); margin: 4px 6px; }
+  @media (hover: hover) and (pointer: fine) { .menu button:not([disabled]):hover { background: var(--paper-2); } }
+  .calm .menu { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .menu { transition: none; } }
+
+  /* ---------- sign-in gate ---------- */
   .gate { min-height: 100svh; display: grid; place-items: center; padding: 20px; text-align: center; }   /* one short sign-in message: centering is fine here */
   .gate .box { max-width: 460px; }
   .gate h1 { font: 800 3.4rem/.86 var(--head); font-stretch: 62%; text-transform: uppercase; margin: 18px 0 12px; }
   .gate p { color: var(--moss); margin-bottom: 22px; }
 
+  /* ---------- trip editor ---------- */
   .editor { width: min(820px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); border: 0; border-radius: 10px; padding: 0; background: var(--paper); color: var(--ink); box-shadow: 0 40px 90px -20px oklch(15.1% .030 262); overflow-x: hidden; overflow-y: auto; }
   .editor::backdrop { background: oklch(22.5% .050 263 / .8); }
   .editor form { padding: 26px clamp(16px, 3vw, 32px) 0; }
@@ -87,17 +266,17 @@
   /* bottom-aligned: a long error grows the bar upward, so the Save button never moves under the pointer */
   .foot-acts { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: flex-end; gap: 10px; padding: 16px 0 20px; margin-top: 14px; background: linear-gradient(transparent, var(--paper) 30%); }
   .foot-acts .form-err { margin: 0 auto 0 0; min-height: 0; }
-  /* feedback: averages per trip, then each response */
-  .sec { font: 800 1.7rem/.9 var(--head); font-stretch: 62%; text-transform: uppercase; margin: 4px 0 12px; }
-  #fbAvg:not([hidden]) + .sec { margin-top: 30px; }
-  .stars { font-size: 17px; line-height: 1; letter-spacing: 2px; white-space: nowrap; }
-  .stars b { font-weight: 400; color: var(--ink); }
-  .stars i { font-style: normal; color: var(--rule-2); }
-  .avg { font: 600 15px/1 var(--label); font-variant-numeric: tabular-nums; }
-  .avg-line { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .fb-comment { min-width: 16em; max-width: 46em; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
-  @media (max-width: 760px) { .c2, .c3, .c4 { grid-column: span 6; } .hide-s { display: none; } .stats { grid-template-columns: 1fr 1fr; } }
-  @media (min-width: 761px) and (max-width: 1000px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+
+  @media (max-width: 760px) {
+    .c2, .c3, .c4 { grid-column: span 6; }
+    .hide-s { display: none; }
+    .brand h1 { font-size: 1.6rem; }
+    .search { width: 100%; }
+    .tools > .ctl-wrap { flex: 1 1 140px; }
+    .tools .grow { margin-left: 0; }
+    .card { padding: 16px; }
+    .vh { font-size: 2rem; }
+  }
 </style>
 </head>
 <body>
@@ -111,75 +290,216 @@
   </div>
 </section>
 
-<div class="wrap" id="app" hidden>
-  <div class="top">
-    <div>
-      <a class="mark" href="/" style="font-size:22px;color:var(--ink)"><b class="mark-logo" aria-hidden="true"></b><span>CE</span><i>&amp;</i><span>TEE</span></a>
-      <h1>Admin <span>desk</span></h1>
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand">
+      <a class="mark" href="/"><b class="mark-logo" aria-hidden="true"></b><span>CE</span><i>&amp;</i><span>TEE</span></a>
+      <h1>Admin desk</h1>
     </div>
     <div class="top-right">
-      <span class="who" id="who"></span>
-      <span class="tag" id="payTag"></span>
+      <span class="mode" id="mode"></span>
+      <span class="who hide-s" id="who"></span>
       <a class="btn btn-sm" href="/" target="_blank" rel="noopener"><span>View site</span></a>
-      <a class="btn btn-sm" href="/account"><span>My account</span></a>
-      <button class="btn btn-flag" id="add" type="button"><span>+ New trip</span></button>
+      <a class="btn btn-sm hide-s" href="/account"><span>My account</span></a>
+      <button class="btn btn-flag" id="add" type="button"><span>New trip</span></button>
     </div>
+  </header>
+
+  <div class="shell">
+    <nav class="rail" aria-label="Admin sections">
+      <a href="#overview">Overview</a>
+      <a href="#trips">Trips <span class="count" id="nTrips"></span></a>
+      <a href="#bookings">Bookings <span class="count" id="nBookings"></span></a>
+      <a href="#members">Members <span class="count" id="nMembers"></span></a>
+      <a href="#feedback">Feedback <span class="count" id="nFeedback"></span></a>
+    </nav>
+
+    <main>
+      <p class="sr-only" id="say" role="status"></p>
+
+      <!-- ===================== Overview ===================== -->
+      <section data-view="overview" aria-labelledby="h-overview">
+        <div class="vhead">
+          <h2 class="vh" id="h-overview" tabindex="-1">Overview</h2>
+          <label class="check"><input type="checkbox" id="withPreview"> Count preview bookings <span class="sub" id="previewN"></span></label>
+        </div>
+        <p class="note" id="moneyNote"></p>
+        <div class="stack">
+          <div class="kpis" id="kpis"></div>
+
+          <div class="g2 g-wide">
+            <div class="card">
+              <div class="card-h"><h3>Balances to collect</h3><a class="lnk sub" href="#bookings" data-goto="owed">All balances</a></div>
+              <p class="q">Who still owes, soonest due first.</p>
+              <div id="dues"></div>
+            </div>
+            <div class="card">
+              <h3>How guests pay</h3>
+              <p class="q">Bookings paid in full vs on a deposit.</p>
+              <div id="mix"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Upcoming trips</h3>
+            <p class="q">Spots booked and held at checkout, out of the trip's total.</p>
+            <div id="occ"></div>
+          </div>
+
+          <div class="vhead" style="margin:10px 0 0">
+            <h3 class="vh2">Activity</h3>
+            <div class="seg" id="range" role="group" aria-label="Time range for the charts below">
+              <button type="button" data-r="12w" aria-pressed="true">12 weeks</button>
+              <button type="button" data-r="26w" aria-pressed="false">6 months</button>
+              <button type="button" data-r="12m" aria-pressed="false">12 months</button>
+              <button type="button" data-r="all" aria-pressed="false">All</button>
+            </div>
+          </div>
+          <div class="g3">
+            <div class="card">
+              <h3>Spots booked</h3><p class="q" id="qSpots">Per week. Refunded bookings left out.</p>
+              <div class="chart" id="chSpots"></div>
+              <details class="tview"><summary>Show as table</summary><div id="tSpots"></div></details>
+            </div>
+            <div class="card">
+              <h3>Collected to date</h3><p class="q" id="qMoney">Card payments, net of refunds.</p>
+              <div class="chart" id="chMoney"></div>
+              <details class="tview"><summary>Show as table</summary><div id="tMoney"></div></details>
+            </div>
+            <div class="card">
+              <h3>New members</h3><p class="q" id="qMembers">Accounts created per week.</p>
+              <div class="chart" id="chMembers"></div>
+              <div id="verified"></div>
+              <details class="tview"><summary>Show as table</summary><div id="tMembers"></div></details>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h3>Guest satisfaction</h3><a class="lnk sub" href="#feedback">All feedback</a></div>
+            <p class="q">Star ratings from the feedback email sent after each trip.</p>
+            <div id="sat"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== Trips ===================== -->
+      <section data-view="trips" aria-labelledby="h-trips" hidden>
+        <div class="vhead"><h2 class="vh" id="h-trips" tabindex="-1">Trips</h2></div>
+        <div class="tools">
+          <div class="filters" id="tripFilter" role="group" aria-label="Show trips">
+            <button class="chip" type="button" data-f="active" aria-pressed="true">Active</button>
+            <button class="chip" type="button" data-f="archived" aria-pressed="false">Archived</button>
+            <button class="chip" type="button" data-f="all" aria-pressed="false">All</button>
+          </div>
+          <p class="sub grow" style="align-self:center">Archived trips are off the site but keep their bookings.</p>
+        </div>
+        <div class="scroll"><table class="tbl">
+          <caption class="sr-only">Trips</caption>
+          <thead><tr><th class="hide-s"><span class="sr-only">Photo</span></th><th>Trip</th><th>Dates</th><th>Status</th><th>Spots</th><th class="n hide-s">Price</th><th class="n">Collected</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody id="tripRows"></tbody>
+        </table></div>
+      </section>
+
+      <!-- ===================== Bookings ===================== -->
+      <section data-view="bookings" aria-labelledby="h-bookings" hidden>
+        <div class="vhead"><h2 class="vh" id="h-bookings" tabindex="-1">Bookings</h2></div>
+        <div class="tools">
+          <label class="ctl-wrap search">Search<input class="ctl" id="bkQ" type="search" placeholder="Name, email or trip" autocomplete="off" enterkeyhint="search"></label>
+          <label class="ctl-wrap">Trip<select class="ctl" id="bkTrip"></select></label>
+          <label class="ctl-wrap">Payment<select class="ctl" id="bkStatus">
+            <option value="real">All except preview</option>
+            <option value="paid">Paid (deposit or full)</option>
+            <option value="full">Paid in full</option>
+            <option value="owed">Balance owed</option>
+            <option value="refunded">Refunded</option>
+            <option value="preview">Preview only</option>
+            <option value="all">Everything</option>
+          </select></label>
+          <button class="btn btn-sm grow" type="button" id="bkCsv"><span>Export CSV</span></button>
+        </div>
+        <p class="count-line" id="bkCount" aria-live="polite"></p>
+        <div class="scroll"><table class="tbl" id="bkTable">
+          <caption class="sr-only">Bookings</caption>
+          <thead><tr>
+            <th class="sortable"><button class="sort" type="button" data-sort="createdAt">Booked</button></th>
+            <th class="sortable"><button class="sort" type="button" data-sort="name">Member</button></th>
+            <th class="sortable"><button class="sort" type="button" data-sort="trip">Trip</button></th>
+            <th class="sortable n"><button class="sort" type="button" data-sort="spots">Spots</button></th>
+            <th class="sortable n"><button class="sort" type="button" data-sort="total">Total</button></th>
+            <th class="sortable n"><button class="sort" type="button" data-sort="paid">Paid</button></th>
+            <th class="sortable n"><button class="sort" type="button" data-sort="balance">Balance</button></th>
+            <th class="sortable"><button class="sort" type="button" data-sort="status">Payment</button></th>
+          </tr></thead>
+          <tbody id="resRows"></tbody>
+        </table></div>
+      </section>
+
+      <!-- ===================== Members ===================== -->
+      <section data-view="members" aria-labelledby="h-members" hidden>
+        <div class="vhead"><h2 class="vh" id="h-members" tabindex="-1">Members</h2></div>
+        <div class="tools">
+          <label class="ctl-wrap search">Search<input class="ctl" id="mbQ" type="search" placeholder="Name, email or practice" autocomplete="off" enterkeyhint="search"></label>
+          <label class="ctl-wrap">Show<select class="ctl" id="mbKind">
+            <option value="all">Everyone</option>
+            <option value="verified">Email confirmed</option>
+            <option value="unverified">Not confirmed</option>
+            <option value="admin">Admins</option>
+            <option value="google">Signed up with Google</option>
+            <option value="booked">Has a booking</option>
+          </select></label>
+          <button class="btn btn-sm grow" type="button" id="mbCsv"><span>Export CSV</span></button>
+        </div>
+        <p class="count-line" id="mbCount" aria-live="polite"></p>
+        <div class="scroll"><table class="tbl" id="mbTable">
+          <caption class="sr-only">Members</caption>
+          <thead><tr>
+            <th class="sortable"><button class="sort" type="button" data-sort="name">Name</button></th>
+            <th class="sortable"><button class="sort" type="button" data-sort="email">Email</button></th>
+            <th class="sortable hide-s"><button class="sort" type="button" data-sort="createdAt">Joined</button></th>
+            <th class="sortable n"><button class="sort" type="button" data-sort="bookings">Bookings</button></th>
+            <th>Account</th>
+          </tr></thead>
+          <tbody id="memberRows"></tbody>
+        </table></div>
+      </section>
+
+      <!-- ===================== Feedback ===================== -->
+      <section data-view="feedback" aria-labelledby="h-feedback" hidden>
+        <div class="vhead"><h2 class="vh" id="h-feedback" tabindex="-1">Feedback</h2></div>
+        <div class="tools">
+          <label class="ctl-wrap">Trip<select class="ctl" id="fbTrip"></select></label>
+        </div>
+        <div class="stack">
+          <div class="g2">
+            <div class="card">
+              <h3>Ratings</h3><p class="q" id="fbSum">How guests scored the trip, out of 5.</p>
+              <div id="fbDist"></div>
+            </div>
+            <div class="card" id="fbAvg">
+              <h3>Average by trip</h3><p class="q">Most recent trip first.</p>
+              <div class="scroll" style="box-shadow:none"><table class="tbl">
+                <caption class="sr-only">Average rating by trip</caption>
+                <thead><tr><th>Trip</th><th class="n">Rating</th></tr></thead>
+                <tbody id="fbTripRows"></tbody>
+              </table></div>
+            </div>
+          </div>
+          <div>
+            <h3 class="vh2" style="margin:8px 0 12px">Responses</h3>
+            <div class="scroll"><table class="tbl">
+              <caption class="sr-only">Feedback responses</caption>
+              <thead><tr><th>Date</th><th>Trip</th><th>Guest</th><th>Rating</th><th>Comment</th></tr></thead>
+              <tbody id="fbRows"></tbody>
+            </table></div>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
-
-  <div class="stats" id="stats"></div>
-
-  <div class="tabs" role="tablist">
-    <button type="button" role="tab" data-tab="trips" aria-selected="true">Trips</button>
-    <button type="button" role="tab" data-tab="res" aria-selected="false">Reservations</button>
-    <button type="button" role="tab" data-tab="members" aria-selected="false">Members</button>
-    <button type="button" role="tab" data-tab="feedback" aria-selected="false">Feedback</button>
-  </div>
-  <p class="sr-only" id="say" role="status"></p>
-
-  <section data-panel="trips">
-    <div class="bar">
-      <div class="filters" id="tripFilter">
-        <button class="chip" type="button" data-f="active" aria-pressed="true">Active</button>
-        <button class="chip" type="button" data-f="archived" aria-pressed="false">Archived</button>
-        <button class="chip" type="button" data-f="all" aria-pressed="false">All</button>
-      </div>
-      <p class="who">Archived trips are hidden from the site but kept, with their reservations.</p>
-    </div>
-    <div class="scroll"><table class="tbl">
-      <thead><tr><th></th><th>Trip</th><th class="hide-s">Dates</th><th class="hide-s">Course</th><th class="n">CE</th><th class="n">Price</th><th class="n">Spots</th><th>Status</th><th></th></tr></thead>
-      <tbody id="tripRows"></tbody>
-    </table></div>
-  </section>
-
-  <section data-panel="res" hidden>
-    <div class="scroll"><table class="tbl">
-      <thead><tr><th>When</th><th>Member</th><th>Trip</th><th class="n">Spots</th><th class="n">Total</th><th class="n">Paid</th><th class="n">Balance</th><th>Payment</th></tr></thead>
-      <tbody id="resRows"></tbody>
-    </table></div>
-  </section>
-
-  <section data-panel="members" hidden>
-    <div class="scroll"><table class="tbl">
-      <thead><tr><th>Name</th><th>Email</th><th class="hide-s">Practice</th><th class="hide-s">Joined</th><th class="n">Trips</th><th>Status</th></tr></thead>
-      <tbody id="memberRows"></tbody>
-    </table></div>
-  </section>
-
-  <section data-panel="feedback" hidden>
-    <div id="fbAvg">
-      <h2 class="sec">Average by trip</h2>
-      <div class="scroll"><table class="tbl">
-        <thead><tr><th>Trip</th><th class="n">Rating</th></tr></thead>
-        <tbody id="fbTripRows"></tbody>
-      </table></div>
-    </div>
-    <h2 class="sec">Responses</h2>
-    <div class="scroll"><table class="tbl">
-      <thead><tr><th>Date</th><th>Trip</th><th>Guest</th><th>Rating</th><th>Comment</th></tr></thead>
-      <tbody id="fbRows"></tbody>
-    </table></div>
-  </section>
 </div>
+
+<div class="menu" id="rowMenu" role="menu" hidden></div>
+<div class="tip" id="tip" hidden></div>
 
 <dialog class="editor" id="editor" aria-labelledby="editorTitle">
   <form id="tripForm" novalidate>
@@ -253,10 +573,45 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* ---------- numbers and dates ---------- */
+  const DAY = 864e5, DEFAULT_DUE_DAYS = 45;   // server default (BALANCE_DUE_DAYS) when a trip has no balance date
   const money = (n) => { const v = Number(n || 0); return '$' + v.toLocaleString('en-US', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
-  const range = (a, b) => { const o = { month: 'short', day: 'numeric' }; const A = new Date(a + 'T12:00'), B = new Date(b + 'T12:00'); return A.toLocaleDateString('en-US', o) + ' – ' + B.toLocaleDateString('en-US', o) + ', ' + B.getFullYear(); };
-  const day = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  let state = { trips: [], reservations: [], users: [], images: [], feedback: [] }, editing = null, filter = 'active', savedTimer = 0;
+  const moneyAxis = (v) => (v >= 1e6 ? '$' + +(v / 1e6).toFixed(1) + 'M' : v >= 1e4 ? '$' + +(v / 1e3).toFixed(1) + 'K' : '$' + Math.round(v).toLocaleString('en-US'));
+  const plural = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : (many || one + 's')}`;
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const asDate = (s) => (typeof s === 'string' && s.length === 10 ? new Date(s + 'T12:00') : new Date(s));
+  const today = () => ymd(new Date());
+  const localDay = (iso) => { const d = asDate(iso); return isNaN(d) ? '' : ymd(d); };
+  const addDays = (s, n) => ymd(new Date(asDate(s).getTime() + n * DAY));
+  const daysFrom = (s) => Math.round((asDate(s) - asDate(today())) / DAY);
+  const relDays = (n) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 0 ? `in ${n} days` : `${-n} days ago`);
+  const day = (s) => { if (!s) return ''; const d = asDate(s); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+  const range = (a, b) => {
+    if (!a) return '';
+    const A = asDate(a), B = asDate(b || a), o = { month: 'short', day: 'numeric' };
+    if (a === b || !b) return day(a);
+    const sameMonth = A.getMonth() === B.getMonth() && A.getFullYear() === B.getFullYear();
+    return A.toLocaleDateString('en-US', o) + ' – ' + (sameMonth ? B.getDate() : B.toLocaleDateString('en-US', o)) + ', ' + B.getFullYear();
+  };
+  const tripWhen = (t) => {
+    if (!t.startDate) return '';
+    const s = daysFrom(t.startDate), e = daysFrom(t.endDate || t.startDate);
+    return s > 0 ? 'Starts ' + relDays(s) : e >= 0 ? 'On now' : 'Ended ' + relDays(e);
+  };
+  const LATE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.5 15 14H1L8 1.5Zm-.8 4.5v4h1.6V6H7.2Zm0 5.2v1.6h1.6v-1.6H7.2Z"/></svg>';
+
+  let state = { trips: [], reservations: [], users: [], images: [], logos: [], feedback: [], holds: [] };
+  let loaded = false, editing = null, savedTimer = 0;
+  const ui = {
+    tripFilter: 'active', withPreview: false, range: '12w',
+    bk: { q: '', trip: '', status: 'real', sort: 'createdAt', dir: -1 },
+    mb: { q: '', kind: 'all', sort: 'createdAt', dir: -1 },
+    fb: { trip: '' },
+  };
+  try { ui.withPreview = localStorage.getItem('ce-admin-preview') === '1'; ui.range = localStorage.getItem('ce-admin-range') || '12w'; } catch (e) {}
 
   async function call(method, url, body) {
     const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -304,27 +659,73 @@
     if (first) first.focus();
     return n;
   };
+  // a short confirmation on the button itself ("Saved", "Downloaded"), then back to its label
+  const flash = (b, text, ms = 1500) => {
+    const t = b.firstElementChild || b;
+    if (!b.dataset.idle) b.dataset.idle = t.textContent;
+    t.textContent = text; clearTimeout(b._flash);
+    b._flash = setTimeout(() => { t.textContent = b.dataset.idle; delete b.dataset.idle; }, ms);
+  };
+  const say = (msg) => { $('#say').textContent = ''; setTimeout(() => { $('#say').textContent = msg; }, 30); };
 
-  // skeletons the size of the real stats and rows, shown until the first overview arrives
+  /* ---------- the data, read the same way everywhere ---------- */
+  const isDemo = (r) => r.status === 'demo' || (!r.status && r.demo);
+  const isRefunded = (r) => r.status === 'refunded';
+  const tripOf = (id) => state.trips.find((t) => t.id === id) || {};
+  const tripName = (r) => tripOf(r.tripId).name || r.tripName || 'Removed trip';
+  const pays = (r) => (Array.isArray(r.payments) ? r.payments : []);
+  const payState = (r) => (isRefunded(r) ? 'refunded' : isDemo(r) ? 'preview' : r.paidInFull ? 'full' : 'owed');
+  const STATE_LABEL = { full: 'Paid in full', owed: 'Deposit paid', refunded: 'Refunded', preview: 'Preview, unpaid' };
+  const stateTag = (r) => { const s = payState(r); return `<span class="tag ${s}">${STATE_LABEL[s]}</span>`; };
+  const real = () => state.reservations.filter((r) => !isDemo(r));
+  const counted = () => (ui.withPreview ? state.reservations : real()).filter((r) => !isRefunded(r));   // bookings that hold spots
+  const heldFor = (id) => (state.holds || []).filter((h) => h.tripId === id).reduce((n, h) => n + (Number(h.spots) || 0), 0);
+  // when a balance is due: the Stripe invoice's date, else the trip's, else the server's default before the first day
+  const dueOf = (r) => {
+    if (r.balanceInvoice && r.balanceInvoice.due) return { date: r.balanceInvoice.due, est: false };
+    const t = tripOf(r.tripId);
+    if (t.balanceDueDate) return { date: t.balanceDueDate, est: false };
+    if (t.startDate) return { date: addDays(t.startDate, -DEFAULT_DUE_DAYS), est: true };
+    return null;
+  };
+  const owes = (r) => !isDemo(r) && !isRefunded(r) && Number(r.balance) > 0;
+  const netPayments = (r) => pays(r).filter((p) => !p.demo).map((p) => ({ at: p.at || r.createdAt, net: Math.max(0, (Number(p.amount) || 0) - (Number(p.refunded) || 0)), amount: Number(p.amount) || 0, refunded: Number(p.refunded) || 0 }));
+  const memberBookings = (u) => state.reservations.filter((r) => (r.userId === u.id || (u.email && r.email === u.email)) && !isRefunded(r) && (ui.withPreview || !isDemo(r)));
+
+  // 1–5 as filled and outlined stars, read as "4 out of 5"
+  const stars = (n) => {
+    const v = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+    return `<span class="stars" role="img" aria-label="${v} out of 5"><b aria-hidden="true">${'★'.repeat(v)}</b><i aria-hidden="true">${'☆'.repeat(5 - v)}</i></span>`;
+  };
+
+  /* ---------- skeletons the size of the real tiles, cards and rows, until the first overview arrives ---------- */
   const sk = (w, h) => `<i class="sk" style="--w:${w};--h:${h || '1em'}"></i>`;
-  const skRows = (cells, n = 4) => Array.from({ length: n }, (_, i) => `<tr>${cells.map((c, j) => `<td${c.n ? ' class="n"' : ''}${c.hide ? ' class="hide-s"' : ''}>${i === 0 && j === 0 ? '<span class="sr-only">Loading</span>' : ''}${c.html}</td>`).join('')}</tr>`).join('');
+  const skRows = (cells, n = 4) => Array.from({ length: n }, (_, i) => `<tr>${cells.map((c, j) => `<td class="${c.n ? 'n' : ''} ${c.hide ? 'hide-s' : ''}">${i === 0 && j === 0 ? '<span class="sr-only">Loading</span>' : ''}${c.html}</td>`).join('')}</tr>`).join('');
   function skeleton() {
-    $('#stats').setAttribute('aria-busy', 'true');
-    $('#stats').innerHTML = '<span class="sr-only">Loading</span>' + Array.from({ length: 5 }, () => `<div class="stat">${sk('60%', '2.2rem')}${sk('70%', '13px')}</div>`).join('');
     const two = (a, b) => ({ html: sk(a, '1.15rem') + sk(b, '13px') });
-    $('#tripRows').innerHTML = skRows([{ html: sk('64px', '48px') }, two('70%', '50%'), { hide: 1, html: sk('110px') }, { hide: 1, html: sk('80%') }, { n: 1, html: sk('24px') }, { n: 1, ...two('56px', '48px') }, { n: 1, html: sk('40px') }, { html: sk('80px', '29px') }, { html: sk('220px', '40px') }]);
-    $('#resRows').innerHTML = skRows([{ html: sk('80px') }, two('70%', '80%'), { html: sk('70%') }, { n: 1, html: sk('20px') }, { n: 1, html: sk('60px') }, { n: 1, html: sk('60px') }, { n: 1, html: sk('60px') }, { html: sk('100px', '29px') }]);
-    $('#memberRows').innerHTML = skRows([{ html: sk('70%') }, { html: sk('80%') }, { hide: 1, html: sk('60%') }, { hide: 1, html: sk('90px') }, { n: 1, html: sk('20px') }, { html: sk('90px', '29px') }]);
+    $('#kpis').innerHTML = '<span class="sr-only">Loading</span>' + Array.from({ length: 4 }, () => `<div class="kpi">${sk('50%', '14px')}${sk('64%', '1.9rem')}${sk('80%', '13px')}</div>`).join('');
+    $('#dues').innerHTML = Array.from({ length: 2 }, () => `<div class="due"><div>${sk('50%', '15px')}${sk('70%', '13px')}</div><div class="due-r">${sk('70px', '16px')}${sk('120px', '13px')}</div></div>`).join('');
+    $('#mix').innerHTML = sk('100%', '28px') + `<div class="legend">${sk('120px', '14px')}${sk('140px', '14px')}</div>`;
+    $('#occ').innerHTML = `<ul class="ml">${Array.from({ length: 2 }, () => `<li><div class="h">${sk('40%', '15px')}${sk('65%', '13px')}</div><span class="f">${sk('60px', '14px')}</span>${sk('100%', '10px')}</li>`).join('')}</ul>`;
+    ['#chSpots', '#chMoney', '#chMembers'].forEach((s) => { $(s).innerHTML = sk('100%', '196px'); });
+    $('#sat').innerHTML = `<div class="g3">${sk('60%', '2.4rem')}${sk('100%', '80px')}${sk('100%', '80px')}</div>`;
+    $('#tripRows').innerHTML = skRows([{ hide: 1, html: sk('64px', '48px') }, two('70%', '50%'), two('110px', '70px'), { html: sk('80px', '29px') }, { html: sk('120px', '10px') + sk('50px', '13px') }, { n: 1, hide: 1, ...two('56px', '48px') }, { n: 1, ...two('60px', '50px') }, { html: sk('130px', '44px') }]);
+    $('#resRows').innerHTML = skRows([{ html: sk('84px') }, two('70%', '80%'), { html: sk('70%') }, { n: 1, html: sk('20px') }, { n: 1, html: sk('60px') }, { n: 1, html: sk('60px') }, { n: 1, html: sk('60px') }, { html: sk('100px', '29px') }]);
+    $('#memberRows').innerHTML = skRows([two('70%', '50%'), { html: sk('80%') }, { hide: 1, html: sk('90px') }, { n: 1, html: sk('20px') }, { html: sk('90px', '29px') }]);
+    $('#fbDist').innerHTML = `<ul class="hb">${Array.from({ length: 5 }, () => `<li>${sk('3em', '14px')}${sk('70%', '14px')}${sk('4em', '14px')}</li>`).join('')}</ul>`;
     $('#fbTripRows').innerHTML = skRows([two('60%', '40%'), { n: 1, html: sk('120px') }], 2);
     $('#fbRows').innerHTML = skRows([{ html: sk('84px') }, { html: sk('70%') }, two('70%', '80%'), { html: sk('92px', '17px') }, { html: sk('90%') + sk('60%') }]);
+    $$('#kpis, #dues, #mix, #occ, #sat, #fbDist').forEach((el) => el.setAttribute('aria-busy', 'true'));
     $$('#tripRows, #resRows, #memberRows, #fbTripRows, #fbRows').forEach((el) => el.closest('table').setAttribute('aria-busy', 'true'));
     $('#app').hidden = false;
   }
 
   async function load() {
-    if (!state.trips.length && !$('#who').textContent) skeleton();
-    try { state = await call('GET', '/api/admin/overview'); state.feedback = Array.isArray(state.feedback) ? state.feedback : []; }   // older servers send no feedback
-    catch (e) {
+    if (!loaded) skeleton();
+    try {
+      state = await call('GET', '/api/admin/overview');
+      ['trips', 'reservations', 'users', 'images', 'logos', 'feedback', 'holds'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });   // older servers send less
+    } catch (e) {
       $('#gate').hidden = false; $('#app').hidden = true;
       if (e.status === 403) {
         $('#gateMsg').textContent = `${e.message} If you have one, sign in with it and confirm the email.`;
@@ -332,121 +733,371 @@
       } else $('#gateMsg').textContent = 'Sign in with your CE & Tee staff account to manage trips.';
       return;
     }
-    const me = await call('GET', '/api/auth/me');
-    $('#who').textContent = me.user.email;
+    if (!loaded) { try { const me = await call('GET', '/api/auth/me'); $('#who').textContent = me.user.email; } catch (e) {} }
+    loaded = true;
     $('#gate').hidden = true; $('#app').hidden = false;
     render();
   }
 
   function render() {
-    $('#payTag').textContent = state.payments === 'live' ? 'Stripe connected' : 'Payments: preview mode';
-    $('#payTag').className = 'tag ' + (state.payments === 'live' ? 'published' : 'draft');
-    const today = new Date().toISOString().slice(0, 10);
-    const live = state.trips.filter((t) => t.status === 'published' || t.status === 'soldout');
-    const isDemo = (r) => r.status === 'demo' || (!r.status && r.demo);
-    const isRefunded = (r) => r.status === 'refunded';
-    const real = state.reservations.filter((r) => !isDemo(r));
-    $('#stats').innerHTML = [
-      [live.filter((t) => t.endDate >= today).length, 'trips on the site'],
-      [state.reservations.filter((r) => !isRefunded(r)).reduce((n, r) => n + (r.spots || 0), 0), 'spots reserved'],
-      [money(real.reduce((n, r) => n + (r.paid || 0), 0)), 'collected'],
-      [money(real.filter((r) => !isRefunded(r)).reduce((n, r) => n + (r.balance || 0), 0)), 'balance owed'],
-      [state.users.length, 'member accounts'],
-    ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
-    $('#stats').removeAttribute('aria-busy');
-
-    const trips = [...state.trips].sort((a, b) => a.startDate.localeCompare(b.startDate))
-      .filter((t) => filter === 'all' || (filter === 'archived' ? t.status === 'archived' : t.status !== 'archived'));
-    const resCount = (id) => state.reservations.filter((r) => r.tripId === id).length;
-    $('#tripRows').innerHTML = trips.length ? trips.map((t) => `
-      <tr>
-        <td>${t.image ? `<img class="thumb" src="${esc(t.image)}" alt="">` : ''}</td>
-        <td><div class="name">${esc(t.name)}</div><div class="sub">${esc(t.club || '')}${t.club ? ' · ' : ''}${esc(t.location)}</div></td>
-        <td class="hide-s sub" style="white-space:nowrap">${esc(range(t.startDate, t.endDate))}</td>
-        <td class="hide-s sub">${esc(t.courseTitle)}</td>
-        <td class="n">${esc(t.credits)}</td>
-        <td class="n">${money(t.price)}<div class="sub">${money(t.deposit)} dep.</div></td>
-        <td class="n">${esc(t.booked || 0)}/${esc(t.capacity)}</td>
-        <td><span class="tag ${esc(t.status)}">${t.status === 'soldout' ? 'Sold out' : esc(t.status)}</span>${t.surveySentAt ? `<div class="sub" style="margin-top:6px;white-space:nowrap">Feedback sent ${esc(day(t.surveySentAt))}</div>` : ''}</td>
-        <td><div class="acts">
-          <button class="btn btn-sm" type="button" data-act="edit" data-id="${esc(t.id)}"><span>Edit</span></button>
-          <button class="btn btn-sm" type="button" data-act="copy" data-id="${esc(t.id)}"><span>Duplicate</span></button>
-          ${resCount(t.id) ? surveyHtml(t) : ''}
-          ${t.status === 'archived'
-            ? `<button class="btn btn-sm" type="button" data-act="restore" data-id="${esc(t.id)}"><span>Restore</span></button>${resCount(t.id) ? '' : `<button class="btn btn-sm btn-danger" type="button" data-act="del" data-id="${esc(t.id)}"><span>Delete</span></button>`}`
-            : `<button class="btn btn-sm" type="button" data-act="archive" data-id="${esc(t.id)}"><span>Archive</span></button>`}
-        </div></td>
-      </tr>`).join('') : `<tr><td colspan="9" class="empty">${filter === 'archived' ? 'Nothing archived.' : 'No trips yet. Add your first one.'}</td></tr>`;
-
-    const tripName = (id, fallback) => (state.trips.find((t) => t.id === id) || {}).name || fallback;
-    $('#resRows').innerHTML = state.reservations.length ? [...state.reservations].reverse().map((r) => `
-      <tr>
-        <td class="sub">${esc(day(r.createdAt))}</td>
-        <td>${esc(r.name)}<div class="sub">${esc(r.email)}</div></td>
-        <td>${esc(tripName(r.tripId, r.tripName))}</td>
-        <td class="n">${esc(r.spots)}</td>
-        <td class="n">${money(r.total)}</td>
-        <td class="n">${money(r.paid)}</td>
-        <td class="n">${isRefunded(r) ? '–' : money(r.balance)}</td>
-        <td>${isRefunded(r) ? '<span class="tag archived">Refunded</span>' : isDemo(r) ? '<span class="tag draft">Preview, unpaid</span>' : r.paidInFull ? '<span class="tag published">Paid in full</span>' : '<span class="tag published">Deposit paid</span>'}</td>
-      </tr>`).join('') : '<tr><td colspan="8" class="empty">No reservations yet.</td></tr>';
-
-    // feedback: newest first; averages per trip, most recent trip first
-    const fb = [...state.feedback].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
-    const tripOf = (id) => state.trips.find((t) => t.id === id) || {};
-    const groups = new Map();
-    fb.forEach((f) => {
-      const g = groups.get(f.tripId) || { id: f.tripId, name: tripName(f.tripId, f.tripName), sum: 0, n: 0 };
-      g.sum += Number(f.rating) || 0; g.n++; groups.set(f.tripId, g);
-    });
-    $('#fbAvg').hidden = !fb.length;
-    $('#fbTripRows').innerHTML = [...groups.values()].sort((a, b) => (tripOf(b.id).startDate || '').localeCompare(tripOf(a.id).startDate || '')).map((g) => {
-      const t = tripOf(g.id), avg = (g.sum / g.n).toFixed(1);
-      return `
-      <tr>
-        <td><div class="name">${esc(g.name)}</div>${t.startDate ? `<div class="sub">${esc(range(t.startDate, t.endDate))}</div>` : ''}</td>
-        <td class="n"><span class="avg-line" aria-hidden="true"><b class="avg">${avg}</b> ★ <span class="sub">from ${g.n}</span></span><span class="sr-only">${avg} out of 5, from ${g.n} ${g.n === 1 ? 'response' : 'responses'}</span></td>
-      </tr>`;
-    }).join('');
-    $('#fbRows').innerHTML = fb.length ? fb.map((f) => `
-      <tr>
-        <td class="sub" style="white-space:nowrap">${esc(day(f.at))}</td>
-        <td>${esc(tripName(f.tripId, f.tripName))}</td>
-        <td>${esc(f.name)}<div class="sub">${esc(f.email)}</div></td>
-        <td>${stars(f.rating)}</td>
-        <td class="fb-comment">${f.comment ? esc(f.comment) : '<span class="sub">–</span>'}</td>
-      </tr>`).join('') : '<tr><td colspan="5" class="empty">No feedback yet. Guests get the email the day after their trip.</td></tr>';
-    $$('#tripRows, #resRows, #memberRows, #fbTripRows, #fbRows').forEach((el) => el.closest('table').removeAttribute('aria-busy'));
-
-    $('#memberRows').innerHTML = state.users.length ? state.users.map((u) => `
-      <tr>
-        <td>${esc(u.name)}</td>
-        <td>${esc(u.email)}</td>
-        <td class="hide-s sub">${esc(u.practice)}</td>
-        <td class="hide-s sub">${esc(day(u.createdAt))}</td>
-        <td class="n">${state.reservations.filter((r) => r.userId === u.id || r.email === u.email).length}</td>
-        <td>${u.admin ? '<span class="tag soldout">Admin</span>' : u.verified ? '<span class="tag published">Confirmed</span>' : '<span class="tag draft">Unconfirmed</span>'}</td>
-      </tr>`).join('') : '<tr><td colspan="6" class="empty">No accounts yet.</td></tr>';
+    renderHeader();
+    renderOverview();
+    renderTrips();
+    renderBookings();
+    renderMembers();
+    renderFeedback();
+    $$('[aria-busy="true"]:not(button):not(form)').forEach((el) => el.removeAttribute('aria-busy'));
   }
 
-  // 1–5 as filled and outlined stars, read as "4 out of 5"
-  const stars = (n) => {
-    const v = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
-    return `<span class="stars" role="img" aria-label="${v} out of 5"><b aria-hidden="true">${'★'.repeat(v)}</b><i aria-hidden="true">${'☆'.repeat(5 - v)}</i></span>`;
-  };
-  const say = (msg) => { $('#say').textContent = ''; setTimeout(() => { $('#say').textContent = msg; }, 30); };
+  function renderHeader() {
+    const m = state.paymentsMode || (state.payments === 'live' ? 'live' : 'demo');
+    const MODES = {
+      live: ['Live payments', 'Stripe live keys: cards are charged real money.'],
+      test: ['Test mode', 'Stripe test keys: test cards only, no real money moves.'],
+      demo: ['Preview mode', 'Stripe isn’t connected: bookings are recorded without a payment.'],
+    };
+    const [label, title] = MODES[m] || MODES.demo;
+    const el = $('#mode'); el.textContent = label; el.title = title; el.className = 'mode mode-' + (MODES[m] ? m : 'demo');
+    $('#nTrips').textContent = state.trips.filter((t) => t.status !== 'archived').length || '';
+    $('#nBookings').textContent = real().length || '';
+    $('#nMembers').textContent = state.users.length || '';
+    $('#nFeedback').textContent = state.feedback.length || '';
+  }
 
-  /* ---------- "Send feedback email" (trip row action) ----------
-     Confirmed in place on the button ("Sent to 8" for ~2s). If nobody new was waiting, the button offers
+  /* =====================================================================
+     Overview
+     ===================================================================== */
+  function renderOverview() {
+    const m = state.paymentsMode || (state.payments === 'live' ? 'live' : 'demo');
+    const R = real(), previews = state.reservations.filter(isDemo);
+    $('#withPreview').checked = ui.withPreview;
+    $('#previewN').textContent = previews.length ? `(${previews.length})` : '';
+    $('#withPreview').closest('label').hidden = !previews.length && !ui.withPreview;
+    $('#moneyNote').innerHTML = (m === 'test' ? '<b>Stripe is in test mode</b>, so these are test payments, not real money. ' : m === 'demo' ? '<b>Stripe isn’t connected</b>, so no money has been taken. ' : '')
+      + (previews.length ? `Money leaves out ${plural(previews.length, 'preview booking')} (no card charged).${ui.withPreview ? ' Spot counts include them.' : ''}` : '');
+
+    // ---- tiles: money now, and the counts behind each figure ----
+    const pp = R.flatMap(netPayments);
+    const collected = R.reduce((n, r) => n + (Number(r.paid) || 0), 0);
+    const payN = pp.filter((p) => p.amount > 0).length, paidBookings = R.filter((r) => Number(r.paid) > 0).length;
+    const owing = R.filter(owes), owed = owing.reduce((n, r) => n + Number(r.balance), 0);
+    const nextDue = owing.map(dueOf).filter(Boolean).map((d) => d.date).sort()[0];
+    const refunded = pp.reduce((n, p) => n + p.refunded, 0), refundN = R.filter((r) => isRefunded(r) || pays(r).some((p) => Number(p.refunded) > 0)).length;
+    const act = counted(), spots = act.reduce((n, r) => n + (Number(r.spots) || 0), 0);
+    const tile = (label, value, sub) => `<div class="kpi"><div class="kl">${label}</div><b class="kv">${value}</b><div class="ks">${sub}</div></div>`;
+    $('#kpis').innerHTML = [
+      tile('Collected', money(collected), payN ? `${plural(payN, 'payment')} on ${plural(paidBookings, 'booking')}, net of refunds` : 'No payments yet'),
+      tile('Still owed', money(owed), owing.length ? `${plural(owing.length, 'booking')}. Next due ${esc(day(nextDue))}` : 'Nobody owes a balance'),
+      tile('Refunded', money(refunded), refundN ? `On ${plural(refundN, 'booking')}` : 'No refunds'),
+      tile('Spots booked', spots.toLocaleString('en-US'), act.length ? `${plural(act.length, 'booking')}, ${(spots / act.length).toFixed(1)} spots each on average` : 'No bookings yet'),
+    ].join('');
+
+    // ---- balances to collect: soonest first, overdue marked ----
+    const t0 = today();
+    const dues = owing.map((r) => ({ r, d: dueOf(r) })).sort((a, b) => (a.d ? a.d.date : '9999').localeCompare(b.d ? b.d.date : '9999'));
+    const SHOW = 6;
+    $('#dues').innerHTML = dues.length ? `<ul class="dues">${dues.slice(0, SHOW).map(({ r, d }) => {
+      const late = d && d.date < t0, n = d ? daysFrom(d.date) : 0;
+      const when = !d ? 'Due before the trip' : late ? `<span class="late-tag">${LATE_ICON}Overdue</span> since ${esc(day(d.date))}, ${relDays(n)}` : `Due ${esc(day(d.date))}, ${relDays(n)}${d.est ? ' (estimated)' : ''}`;
+      return `<li class="due${late ? ' late' : ''}">
+        <div><b>${esc(r.name || r.email)}</b><div class="sub">${esc(tripName(r))} · ${plural(Number(r.spots) || 0, 'spot')}</div><div class="sub">${when}</div></div>
+        <div class="due-r"><span class="num">${money(r.balance)}</span>${r.balanceInvoice && r.balanceInvoice.url ? `<div><a class="lnk sub" href="${esc(r.balanceInvoice.url)}" target="_blank" rel="noopener">Stripe invoice</a></div>` : '<div class="sub">No invoice yet</div>'}</div>
+      </li>`;
+    }).join('')}</ul>${dues.length > SHOW ? `<p class="sub more-row">${plural(dues.length - SHOW, 'more balance')} in Bookings.</p>` : ''}`
+      : '<p class="empty-msg">No balances owed.</p>';
+
+    // ---- how guests pay: paid in full vs deposit (real, not refunded) ----
+    const paidR = R.filter((r) => !isRefunded(r));
+    const full = paidR.filter((r) => r.paidInFull), dep = paidR.filter((r) => !r.paidInFull);
+    if (!paidR.length) $('#mix').innerHTML = '<p class="empty-msg">No paid bookings yet.</p>';
+    else {
+      const parts = [['s1', 'Paid in full', full], ['s2', 'Deposit only', dep]];
+      const desc = parts.map(([, l, a]) => `${l}: ${a.length} (${pct(a.length, paidR.length)}%)`).join(', ');
+      $('#mix').innerHTML = `<div class="tall" role="img" aria-label="${esc(desc)}">${parts.filter(([, , a]) => a.length).map(([c, l, a]) => {
+        const share = a.length / paidR.length;
+        return `<i class="${c}" style="flex:${a.length} 1 0" title="${esc(`${l}: ${a.length} (${pct(a.length, paidR.length)}%)`)}">${share >= 0.14 ? pct(a.length, paidR.length) + '%' : ''}</i>`;
+      }).join('')}</div>
+      <div class="legend">${parts.map(([c, l, a]) => `<span><i class="sw ${c}"></i>${l} · ${plural(a.length, 'booking')}</span>`).join('')}</div>
+      <div class="facts">
+        <div>Average booking: <span class="num">${act.length ? (spots / act.length).toFixed(1) : '0'}</span> ${act.length && spots / act.length === 1 ? 'spot' : 'spots'}</div>
+        <div>Paid in full brought in <span class="num">${money(full.reduce((n, r) => n + (Number(r.paid) || 0), 0))}</span></div>
+        <div>Deposits so far: <span class="num">${money(dep.reduce((n, r) => n + (Number(r.paid) || 0), 0))}</span>, with <span class="num">${money(dep.reduce((n, r) => n + (Number(r.balance) || 0), 0))}</span> to come</div>
+      </div>`;
+    }
+
+    // ---- occupancy of every upcoming trip ----
+    const up = state.trips.filter((t) => t.status !== 'archived' && (t.endDate || t.startDate || '') >= t0).sort((a, b) => a.startDate.localeCompare(b.startDate));
+    $('#occ').innerHTML = up.length ? `<ul class="ml">${up.map((t) => {
+      const cap = Number(t.capacity) || 0, booked = Number(t.booked) || 0, held = heldFor(t.id);
+      const w1 = cap ? Math.min(100, (booked / cap) * 100) : 0, w2 = cap ? Math.min(100 - w1, (held / cap) * 100) : 0;
+      const due = t.balanceDueDate || (t.startDate ? addDays(t.startDate, -DEFAULT_DUE_DAYS) : '');
+      const label = `${booked} booked${held ? `, ${held} held at checkout` : ''}, of ${cap} spots`;
+      return `<li>
+        <div class="h"><b>${esc(t.name)}</b>${t.status !== 'published' ? ` <span class="sub">(${t.status === 'soldout' ? 'sold out' : esc(t.status)})</span>` : ''}
+          <div class="sub">${esc(range(t.startDate, t.endDate))} · ${tripWhen(t)}${due ? ` · balance due ${esc(day(due))}${t.balanceDueDate ? '' : ' (default)'}` : ''}</div></div>
+        <span class="f">${booked}${held ? ` + ${held}` : ''} / ${cap}</span>
+        <div class="mbar" role="img" aria-label="${esc(label)}">${w1 ? `<i class="s1" style="width:${w1}%"></i>` : ''}${w2 ? `<i class="s2" style="width:${w2}%"></i>` : ''}</div>
+      </li>`;
+    }).join('')}</ul><div class="legend"><span><i class="sw s1"></i>Booked</span><span><i class="sw s2"></i>Held at checkout (up to 35 min)</span></div>`
+      : '<p class="empty-msg">No upcoming trips. Add one with New trip.</p>';
+
+    renderActivity();
+    renderSatisfaction();
+  }
+
+  /* ---------- time buckets for the activity charts ---------- */
+  function periods() {
+    const now = new Date();
+    const weekly = (n) => {
+      const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+      return Array.from({ length: n }, (_, i) => {
+        const s = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() - (n - 1 - i) * 7), e = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 7);
+        return { s, e, label: s.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), long: 'Week of ' + day(ymd(s)) };
+      });
+    };
+    const monthly = (n) => Array.from({ length: n }, (_, i) => {
+      const s = new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 1), e = new Date(s.getFullYear(), s.getMonth() + 1, 1);
+      return { s, e, label: s.toLocaleDateString('en-US', { month: 'short' }) + (s.getMonth() === 0 ? ' ’' + String(s.getFullYear()).slice(2) : ''), long: s.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) };
+    });
+    if (ui.range === '26w') return { unit: 'week', list: weekly(26) };
+    if (ui.range === '12m') return { unit: 'month', list: monthly(12) };
+    if (ui.range === 'all') {
+      const times = [...state.reservations.map((r) => r.createdAt), ...state.users.map((u) => u.createdAt)].map((t) => asDate(t)).filter((d) => !isNaN(d));
+      const first = times.length ? new Date(Math.min(...times)) : now;
+      const months = (now.getFullYear() - first.getFullYear()) * 12 + now.getMonth() - first.getMonth() + 1;
+      return { unit: 'month', list: monthly(Math.max(6, Math.min(120, months))) };
+    }
+    return { unit: 'week', list: weekly(12) };
+  }
+  const bucketOf = (list, t) => { const d = asDate(t); if (isNaN(d)) return -1; return list.findIndex((b) => d >= b.s && d < b.e); };
+
+  function renderActivity() {
+    $$('#range button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.r === ui.range)));
+    const { unit, list } = periods(), per = unit === 'week' ? 'Per week' : 'Per month';
+    const rangeName = { '12w': 'the last 12 weeks', '26w': 'the last 6 months', '12m': 'the last 12 months', all: 'this period' }[ui.range];
+
+    // spots booked per bucket (bookings that still hold spots)
+    const sp = list.map((b) => ({ ...b, v: 0, n: 0 }));
+    counted().forEach((r) => { const i = bucketOf(list, r.createdAt); if (i >= 0) { sp[i].v += Number(r.spots) || 0; sp[i].n++; } });
+    $('#qSpots').textContent = `${per}, by booking date. Refunds left out${ui.withPreview ? '; preview bookings counted' : ''}.`;
+    chart($('#chSpots'), { kind: 'col', pts: sp, label: 'Spots booked ' + per.toLowerCase(), empty: `No bookings in ${rangeName}.`,
+      tip: (p) => [[plural(p.v, 'spot'), 1], [plural(p.n, 'booking')], [p.long]] });
+    table($('#tSpots'), [unit === 'week' ? 'Week of' : 'Month', 'Spots', 'Bookings'], sp.map((p) => [unit === 'week' ? day(ymd(p.s)) : p.long, p.v, p.n]));
+
+    // money collected, as a running total from before the range starts
+    const pp = real().flatMap(netPayments);
+    let base = 0; const mo = list.map((b) => ({ ...b, v: 0 }));
+    pp.forEach((p) => { const i = bucketOf(list, p.at); if (i >= 0) mo[i].v += p.net; else if (asDate(p.at) < list[0].s) base += p.net; });
+    let run = base; mo.forEach((p) => { run += p.v; p.total = run; });
+    $('#qMoney').textContent = `Running total of card payments, net of refunds. ${per === 'Per week' ? 'Weekly' : 'Monthly'} steps.`;
+    chart($('#chMoney'), { kind: 'line', money: true, pts: mo, label: 'Money collected to date', empty: 'No payments yet.', hasData: pp.length > 0,
+      tip: (p) => [[money(p.total) + ' to date', 1], [`${money(p.v)} that ${unit}`], [p.long]] });
+    table($('#tMoney'), [unit === 'week' ? 'Week of' : 'Month', 'Collected', 'To date'], mo.map((p) => [unit === 'week' ? day(ymd(p.s)) : p.long, money(p.v), money(p.total)]));
+
+    // new members per bucket, and the share who confirmed their email
+    const mb = list.map((b) => ({ ...b, v: 0 }));
+    state.users.forEach((u) => { const i = bucketOf(list, u.createdAt); if (i >= 0) mb[i].v++; });
+    $('#qMembers').textContent = `Accounts created ${per.toLowerCase()}.`;
+    chart($('#chMembers'), { kind: 'col', pts: mb, label: 'New members ' + per.toLowerCase(), empty: `No new members in ${rangeName}.`,
+      tip: (p) => [[plural(p.v, 'new member'), 1], [p.long]] });
+    table($('#tMembers'), [unit === 'week' ? 'Week of' : 'Month', 'New members'], mb.map((p) => [unit === 'week' ? day(ymd(p.s)) : p.long, p.v]));
+    const U = state.users.length, V = state.users.filter((u) => u.verified).length;
+    $('#verified').innerHTML = U ? `<div class="meter-row"><div class="ml"><li style="list-style:none"><div class="h sub">Confirmed their email, all members</div><span class="f">${V} of ${U} · ${pct(V, U)}%</span>
+      <div class="mbar" role="img" aria-label="${V} of ${U} members confirmed (${pct(V, U)}%)">${V ? `<i class="s1" style="width:${pct(V, U)}%"></i>` : ''}</div></li></div></div>` : '';
+  }
+
+  function renderSatisfaction() {
+    const fb = [...state.feedback];
+    const emailed = state.reservations.filter((r) => r.surveySentAt && !isRefunded(r));
+    const answered = new Set(fb.map((f) => f.reservationId));
+    const resp = emailed.filter((r) => answered.has(r.id)).length;
+    if (!fb.length) {
+      $('#sat').innerHTML = `<p class="empty-msg">No ratings yet. ${emailed.length ? `${plural(emailed.length, 'guest')} emailed so far.` : 'Guests get the feedback email the morning after their trip.'}</p>`;
+      return;
+    }
+    const avg = fb.reduce((n, f) => n + (Number(f.rating) || 0), 0) / fb.length;
+    const groups = feedbackGroups(fb).slice(0, 5);
+    const latest = fb.filter((f) => f.comment).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 3);
+    $('#sat').innerHTML = `<div class="g3">
+      <div>
+        <div class="sat-top"><span class="big">${avg.toFixed(1)}</span>${stars(avg)}</div>
+        <p class="sub" style="margin-top:6px">Average of ${plural(fb.length, 'rating')}</p>
+        ${emailed.length ? `<div class="meter-row ml"><li style="list-style:none"><div class="h sub">Response rate</div><span class="f">${Math.min(resp, emailed.length)} of ${emailed.length} · ${pct(Math.min(resp, emailed.length), emailed.length)}%</span>
+          <div class="mbar" role="img" aria-label="${resp} of ${emailed.length} guests emailed answered">${resp ? `<i class="s1" style="width:${pct(Math.min(resp, emailed.length), emailed.length)}%"></i>` : ''}</div></li></div>` : ''}
+      </div>
+      <div>
+        <p class="sub" style="margin-bottom:10px">By trip, out of 5</p>
+        <ul class="ml">${groups.map((g) => `<li><div class="h"><b>${esc(g.name)}</b></div><span class="f">${(g.sum / g.n).toFixed(1)} · ${plural(g.n, 'rating')}</span>
+          <div class="mbar" role="img" aria-label="${esc(g.name)}: ${(g.sum / g.n).toFixed(1)} out of 5 from ${plural(g.n, 'rating')}"><i class="s1" style="width:${(g.sum / g.n / 5) * 100}%"></i></div></li>`).join('')}</ul>
+      </div>
+      <div>
+        <p class="sub" style="margin-bottom:10px">Latest comments</p>
+        ${latest.length ? `<ul class="cms">${latest.map((f) => `<li><blockquote>${esc(f.comment)}</blockquote><div class="sub">${stars(f.rating)} ${esc(f.name || 'Guest')}, ${esc(tripName(f))} · ${esc(day(f.at))}</div></li>`).join('')}</ul>` : '<p class="sub">No written comments yet.</p>'}
+      </div>
+    </div>`;
+  }
+  // per-trip averages, most recent trip first
+  function feedbackGroups(fb) {
+    const groups = new Map();
+    fb.forEach((f) => {
+      const g = groups.get(f.tripId) || { id: f.tripId, name: tripName(f), sum: 0, n: 0 };
+      g.sum += Number(f.rating) || 0; g.n++; groups.set(f.tripId, g);
+    });
+    return [...groups.values()].sort((a, b) => (tripOf(b.id).startDate || '').localeCompare(tripOf(a.id).startDate || ''));
+  }
+
+  /* =====================================================================
+     Charts: inline SVG at the card's width. Columns for counts, a line for the running total.
+     Hover or arrow keys show one tooltip; the table under each chart has every value.
+     ===================================================================== */
+  const tip = $('#tip');
+  function showTip(x, y, lines) {
+    tip.replaceChildren(...lines.map(([t, strong]) => { const e = document.createElement(strong ? 'b' : 'span'); e.textContent = t; return e; }));
+    tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    const left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)), top = y - h - 12 < 8 ? y + 16 : y - h - 12;
+    tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  }
+  const hideTip = () => { tip.hidden = true; };
+  const charts = new Map();
+  const ro = new ResizeObserver((entries) => entries.forEach((e) => {
+    const c = charts.get(e.target);
+    if (c && e.contentRect.width && Math.abs(e.contentRect.width - c.w) > 1) drawChart(e.target);
+  }));
+  function chart(el, cfg) {
+    const had = charts.has(el);
+    cfg.w = 0; charts.set(el, cfg);
+    if (!had) { ro.observe(el); bindChart(el); }
+    if (el.clientWidth) drawChart(el);
+  }
+  const niceMax = (v, ints) => {
+    if (!(v > 0)) return ints ? 2 : 100;
+    const p = 10 ** Math.floor(Math.log10(v));
+    let m = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((k) => k * p).find((x) => x >= v);
+    if (ints) m = Math.max(2, Math.ceil(m / 2) * 2);   // whole numbers at the half-way tick
+    return m;
+  };
+  function drawChart(el) {
+    const c = charts.get(el), W = el.clientWidth; c.w = W;
+    const pts = c.pts, n = pts.length, vals = pts.map((p) => (c.kind === 'line' ? p.total : p.v));
+    const empty = c.kind === 'line' ? !c.hasData : vals.every((v) => !v);
+    el._geo = null; el._i = null; hideTip();
+    if (empty) {
+      el.innerHTML = `<div class="ch-empty">${esc(c.empty)}</div>`;
+      el.removeAttribute('tabindex'); el.removeAttribute('role'); el.removeAttribute('aria-label');
+      return;
+    }
+    const H = 196, top = 22, axisH = 26, left = c.money ? 50 : 30, right = 12, ph = H - top - axisH, base = top + ph;
+    const peak = Math.max(...vals), max = niceMax(peak, !c.money);
+    const band = (W - left - right) / n, y = (v) => base - (v / max) * ph, xc = (i) => left + band * i + band / 2;
+    let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true" focusable="false">`;
+    [max, max / 2].forEach((t) => { const yy = Math.round(y(t)) + 0.5; s += `<line class="gl" x1="${left}" x2="${W - right}" y1="${yy}" y2="${yy}"/>`; });
+    [0, max / 2, max].forEach((t) => { s += `<text class="tk" x="${left - 8}" y="${Math.round(y(t)) + 4}" text-anchor="end">${esc(c.money ? moneyAxis(t) : t.toLocaleString('en-US'))}</text>`; });
+    const step = Math.max(1, Math.ceil(64 / band));
+    for (let i = n - 1; i >= 0; i -= step) {
+      const x = xc(i), anchor = i === n - 1 && x + 24 > W ? 'end' : i === 0 && x - 24 < 0 ? 'start' : 'middle';
+      s += `<text class="tk" x="${anchor === 'end' ? W - 2 : x}" y="${H - 6}" text-anchor="${anchor}">${esc(pts[i].label)}</text>`;
+    }
+    const ys = vals.map(y);
+    if (c.kind === 'col') {
+      const bw = Math.min(24, Math.max(2, band * 0.62));
+      pts.forEach((p, i) => {
+        if (!p.v) return;
+        const x = xc(i) - bw / 2, yy = ys[i], r = Math.min(4, base - yy, bw / 2);
+        s += `<path class="col" data-i="${i}" d="M${x},${base}V${yy + r}Q${x},${yy} ${x + r},${yy}H${x + bw - r}Q${x + bw},${yy} ${x + bw},${yy + r}V${base}Z"/>`;
+      });
+      const mi = vals.lastIndexOf(peak);   // label the peak only
+      s += `<text class="dl" x="${xc(mi)}" y="${ys[mi] - 6}" text-anchor="middle">${esc(c.money ? moneyAxis(peak) : peak)}</text>`;
+    } else {
+      const P = pts.map((p, i) => `${xc(i).toFixed(1)},${ys[i].toFixed(1)}`);
+      s += `<path class="area" d="M${xc(0)},${base}L${P.join('L')}L${xc(n - 1)},${base}Z"/><path class="ln" d="M${P.join('L')}"/>`;
+      s += `<circle class="dot" cx="${xc(n - 1)}" cy="${ys[n - 1]}" r="4"/>`;
+      s += `<text class="dl" x="${xc(n - 1)}" y="${Math.max(12, ys[n - 1] - 10)}" text-anchor="end">${esc(money(vals[n - 1]))}</text>`;
+    }
+    s += `<line class="bl" x1="${left}" x2="${W - right}" y1="${base + 0.5}" y2="${base + 0.5}"/>`;
+    s += `<line class="xh" x1="0" x2="0" y1="${top}" y2="${base}" style="display:none"/>${c.kind === 'line' ? '<circle class="hd" r="4" style="display:none"/>' : ''}</svg>`;
+    el.innerHTML = s;
+    el._geo = { left, band, n, xc, ys, top };
+    el.tabIndex = 0; el.setAttribute('role', 'group'); el.setAttribute('aria-roledescription', 'chart');
+    el.setAttribute('aria-label', `${c.label}. Use the arrow keys to read each ${c.kind === 'line' ? 'point' : 'column'}, or open the table below.`);
+  }
+  function bindChart(el) {
+    const at = (i) => {
+      const c = charts.get(el), g = el._geo; if (!g) return null;
+      i = Math.max(0, Math.min(g.n - 1, i)); el._i = i;
+      $$('.col', el).forEach((m) => m.classList.toggle('dim', +m.dataset.i !== i));
+      const xh = $('.xh', el); if (xh && c.kind === 'line') { xh.setAttribute('x1', g.xc(i)); xh.setAttribute('x2', g.xc(i)); xh.style.display = ''; }
+      const hd = $('.hd', el); if (hd) { hd.setAttribute('cx', g.xc(i)); hd.setAttribute('cy', g.ys[i]); hd.style.display = ''; }
+      const r = el.getBoundingClientRect(), lines = c.tip(c.pts[i]);
+      showTip(r.left + g.xc(i), r.top + Math.min(g.ys[i], r.height - 30), lines);
+      return lines;
+    };
+    const clear = () => { el._i = null; hideTip(); $$('.dim', el).forEach((m) => m.classList.remove('dim')); $$('.xh, .hd', el).forEach((m) => { m.style.display = 'none'; }); };
+    const pick = (e) => { const g = el._geo; if (!g) return; const x = e.clientX - el.getBoundingClientRect().left; if (x < g.left - 4) return clear(); at(Math.floor((x - g.left) / g.band)); };
+    el.addEventListener('pointermove', pick);
+    el.addEventListener('pointerdown', pick);
+    el.addEventListener('pointerleave', clear);
+    el.addEventListener('blur', clear);
+    el.addEventListener('keydown', (e) => {
+      const g = el._geo; if (!g) return;
+      const cur = el._i; let i = null;
+      if (e.key === 'ArrowRight') i = cur == null ? 0 : cur + 1;
+      else if (e.key === 'ArrowLeft') i = cur == null ? g.n - 1 : cur - 1;
+      else if (e.key === 'Home') i = 0;
+      else if (e.key === 'End') i = g.n - 1;
+      else if (e.key === 'Escape') { clear(); return; }
+      else return;
+      e.preventDefault();
+      const lines = at(i); if (lines) say(lines.map((l) => l[0]).join(', '));
+    });
+  }
+  addEventListener('scroll', hideTip, { passive: true });
+  // the table twin of a chart
+  function table(el, head, rows) {
+    el.innerHTML = `<div class="scrolly"><table class="tbl"><thead><tr>${head.map((h, i) => `<th${i ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>
+      <tbody>${[...rows].reverse().map((r) => `<tr>${r.map((v, i) => `<td${i ? ' class="n"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+
+  /* =====================================================================
+     Trips
+     ===================================================================== */
+  function renderTrips() {
+    const trips = [...state.trips].sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''))
+      .filter((t) => ui.tripFilter === 'all' || (ui.tripFilter === 'archived' ? t.status === 'archived' : t.status !== 'archived'));
+    $('#tripRows').innerHTML = trips.length ? trips.map((t) => {
+      const res = state.reservations.filter((r) => r.tripId === t.id && !isDemo(r));
+      const coll = res.reduce((n, r) => n + (Number(r.paid) || 0), 0), owed = res.filter(owes).reduce((n, r) => n + Number(r.balance), 0);
+      const cap = Number(t.capacity) || 0, booked = Number(t.booked) || 0, held = heldFor(t.id);
+      const w1 = cap ? Math.min(100, (booked / cap) * 100) : 0, w2 = cap ? Math.min(100 - w1, (held / cap) * 100) : 0;
+      return `
+      <tr>
+        <td class="hide-s">${t.image ? `<img class="thumb" src="${esc(t.image)}" alt="" width="64" height="48" loading="lazy">` : ''}</td>
+        <td><div class="name">${esc(t.name)}</div><div class="sub">${esc(t.club || '')}${t.club ? ' · ' : ''}${esc(t.location)}${t.credits ? ` · ${esc(t.credits)} CE hours` : ''}</div></td>
+        <td class="nowrap">${esc(range(t.startDate, t.endDate))}<div class="sub">${tripWhen(t)}</div></td>
+        <td><span class="tag ${esc(t.status)}">${t.status === 'soldout' ? 'Sold out' : t.status === 'published' ? 'On the site' : t.status === 'draft' ? 'Draft' : 'Archived'}</span>${t.surveySentAt ? `<div class="sub nowrap" style="margin-top:6px">Feedback sent ${esc(day(t.surveySentAt))}</div>` : ''}</td>
+        <td class="spots"><div class="mbar" role="img" aria-label="${booked} booked${held ? `, ${held} held` : ''}, of ${cap} spots">${w1 ? `<i class="s1" style="width:${w1}%"></i>` : ''}${w2 ? `<i class="s2" style="width:${w2}%"></i>` : ''}</div><span class="num sub">${booked}${held ? ` + ${held} held` : ''} / ${cap}</span></td>
+        <td class="n hide-s">${money(t.price)}<div class="sub">${money(t.deposit)} deposit</div></td>
+        <td class="n">${money(coll)}<div class="sub">${owed ? money(owed) + ' owed' : res.length ? 'Nothing owed' : 'No bookings'}</div></td>
+        <td><div class="acts">
+          <button class="btn btn-sm" type="button" data-act="edit" data-id="${esc(t.id)}"><span>Edit</span></button>
+          <button class="btn btn-sm" type="button" data-menu="${esc(t.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${esc(t.name)}"><span>More</span></button>
+        </div></td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="8" class="empty">${ui.tripFilter === 'archived' ? 'Nothing archived.' : 'No trips yet. Add your first one with New trip.'}</td></tr>`;
+    if (menuFor) placeMenu();
+  }
+
+  /* ---------- "Send feedback email" (in a trip's More menu) ----------
+     Confirmed in place on the item ("Sent to 8" for ~2s). If nobody new was waiting, the item offers
      "Resend to all" for a few seconds, and a second click resends to everyone on the trip.
-     The label lives in surveyUi so a table redraw (load()) keeps it. */
+     The label lives in surveyUi so reopening the menu or a table redraw keeps it. */
   const SURVEY_IDLE = 'Send feedback email';
   const surveyUi = {}, surveyTimers = {};
   const surveyHtml = (t) => {
-    const ui = surveyUi[t.id];
-    return `<button class="btn btn-sm" type="button" data-act="survey" data-id="${esc(t.id)}"${ui && ui.resend ? ' data-resend="1"' : ''}><span>${esc(ui ? ui.text : SURVEY_IDLE)}</span></button>`;
+    const s = surveyUi[t.id];
+    return `<button type="button" role="menuitem" data-act="survey"${s && s.resend ? ' data-resend="1"' : ''}><span>${esc(s ? s.text : SURVEY_IDLE)}</span></button>`;
   };
-  const surveyBtn = (id) => $$('[data-act="survey"]', $('#tripRows')).find((x) => x.dataset.id === id);
+  const surveyBtn = (id) => (menuFor === id ? $('[data-act="survey"]', menu) : null);
   function surveyShow(id, text, resend, ms) {
     clearTimeout(surveyTimers[id]);
     const paint = (label, again) => {
@@ -460,8 +1111,8 @@
   async function survey(b, trip) {
     const resend = b.dataset.resend === '1';
     clearTimeout(surveyTimers[trip.id]); delete surveyUi[trip.id];
-    const row = $$('[data-act]', b.closest('tr'));
-    row.forEach((x) => { if (x !== b) x.disabled = true; });
+    const others = $$('button', menu).filter((x) => x !== b);
+    others.forEach((x) => { x.disabled = true; });
     setBusy(b, true, 'Sending…');
     try {
       const out = await call('POST', `/api/admin/trips/${encodeURIComponent(trip.id)}/survey`, resend ? { resend: true } : undefined);
@@ -473,7 +1124,7 @@
         load().catch(() => {});   // picks up surveySentAt
       } else if (!resend) {
         surveyShow(trip.id, 'None new. Resend to all', true, 5000);
-        say('Everyone on this trip already has the feedback email. Press the button again to resend it to all of them.');
+        say('Everyone on this trip already has the feedback email. Press it again to resend it to all of them.');
       } else {
         surveyShow(trip.id, 'No guests to send to', false, 2500);
         say('No guests on this trip to send to.');
@@ -483,21 +1134,315 @@
       surveyShow(trip.id, `${ex.message} Try again`, resend, 4000);
       say(ex.message);
     }
-    row.forEach((x) => { x.disabled = false; });
+    others.forEach((x) => { if (x.isConnected) x.disabled = false; });
   }
 
-  $$('.tabs [role=tab]').forEach((b) => b.addEventListener('click', () => {
-    $$('.tabs [role=tab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
-    $$('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== b.dataset.tab; });
-  }));
-  $('#tripFilter').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-f]'); if (!b) return;
-    filter = b.dataset.f;
-    $$('#tripFilter .chip').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    render();
+  /* ---------- the More menu: one menu, placed under its trigger, grows from it ---------- */
+  const menu = $('#rowMenu');
+  let menuFor = null, menuTrigger = null;
+  const menuBusy = () => !!$('[aria-busy="true"]', menu);
+  function openMenu(trigger) {
+    const id = trigger.dataset.menu, t = state.trips.find((x) => x.id === id);
+    if (!t) return;
+    if (menuFor === id) { closeMenu(true); return; }
+    closeMenu(false, true);
+    const hasRes = state.reservations.some((r) => r.tripId === t.id);
+    menu.innerHTML = [
+      '<button type="button" role="menuitem" data-act="copy"><span>Duplicate</span></button>',
+      hasRes ? surveyHtml(t) : '',
+      '<hr>',
+      t.status === 'archived'
+        ? `<button type="button" role="menuitem" data-act="restore"><span>Restore as draft</span></button>${hasRes ? '' : '<button type="button" role="menuitem" class="danger" data-act="del"><span>Delete for good</span></button>'}`
+        : '<button type="button" role="menuitem" data-act="archive"><span>Archive</span></button>',
+    ].join('');
+    menu.setAttribute('aria-label', 'Actions for ' + t.name);
+    menuFor = id; menuTrigger = trigger;
+    menu.hidden = false;
+    placeMenu();
+    $('button', menu).focus();
+  }
+  function placeMenu() {
+    const tr = $$('[data-menu]', $('#tripRows')).find((x) => x.dataset.menu === menuFor) || menuTrigger;
+    if (!tr || !tr.isConnected) { if (!menuBusy()) closeMenu(false, true); return; }
+    menuTrigger = tr; tr.setAttribute('aria-expanded', 'true');
+    const r = tr.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight;
+    const up = r.bottom + mh + 8 > innerHeight && r.top - mh - 8 > 0;
+    menu.style.left = Math.max(8, Math.min(innerWidth - mw - 8, r.right - mw)) + 'px';
+    menu.style.top = (up ? r.top - mh - 6 : r.bottom + 6) + 'px';
+    menu.style.transformOrigin = (up ? 'bottom' : 'top') + ' right';
+  }
+  function closeMenu(focus, force) {
+    if (!menuFor || (menuBusy() && !force)) return;
+    menu.hidden = true;
+    const tr = menuTrigger; menuFor = null; menuTrigger = null;
+    if (tr) { tr.setAttribute('aria-expanded', 'false'); if (focus && tr.isConnected) tr.focus(); }
+  }
+  menu.addEventListener('keydown', (e) => {
+    const items = $$('button:not([disabled])', menu), i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items.length; if (n) items[(i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n].focus(); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); if (items.length) items[e.key === 'Home' ? 0 : items.length - 1].focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeMenu(true); }
+    else if (e.key === 'Tab') closeMenu(false);
+  });
+  document.addEventListener('pointerdown', (e) => { if (menuFor && !menu.contains(e.target) && !e.target.closest('[data-menu]')) closeMenu(false); }, true);
+  addEventListener('resize', () => { if (menuFor) placeMenu(); });
+  addEventListener('scroll', () => { if (menuFor) placeMenu(); }, { passive: true, capture: true });
+
+  menu.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]'); if (!b || b.disabled || isBusy(b)) return;
+    const trip = state.trips.find((t) => t.id === menuFor), act = b.dataset.act;
+    if (!trip) return;
+    if (act === 'copy') { closeMenu(false); openEditor(trip, true); return; }
+    if (act === 'survey') { survey(b, trip); return; }
+    let work = null, label = '', done = '';
+    if (act === 'archive' && confirm(`Archive "${trip.name}"? It will come off the website. You can restore it from the Archived list.`)) { label = 'Archiving…'; done = 'archived'; work = () => call('PUT', `/api/admin/trips/${trip.id}`, { ...trip, status: 'archived' }); }
+    if (act === 'restore') { label = 'Restoring…'; done = 'restored as a draft'; work = () => call('PUT', `/api/admin/trips/${trip.id}`, { ...trip, status: 'draft' }); }
+    if (act === 'del' && confirm(`Permanently delete "${trip.name}"? This cannot be undone.`)) { label = 'Deleting…'; done = 'deleted'; work = () => call('DELETE', `/api/admin/trips/${trip.id}`); }
+    if (!work) return;
+    // the menu's other items, and the row's buttons, wait too, so a second action can't start on the same trip
+    const others = [...$$('button', menu), ...(menuTrigger ? $$('button', menuTrigger.closest('tr')) : [])].filter((x) => x !== b);
+    others.forEach((x) => { x.disabled = true; });
+    setBusy(b, true, label);
+    try {
+      await work();
+      setBusy(b, false); closeMenu(false, true);
+      await load();   // redraws the table with fresh buttons
+      say(`${trip.name} ${done}.`);
+      $('#h-trips').focus();
+    } catch (ex) {
+      setBusy(b, false); others.forEach((x) => { x.disabled = false; });
+      alert(ex.message);
+    }
   });
 
-  /* ---------- editor ---------- */
+  $('#tripRows').addEventListener('click', (e) => {
+    const m = e.target.closest('[data-menu]'); if (m) { openMenu(m); return; }
+    const b = e.target.closest('[data-act="edit"]'); if (!b || b.disabled) return;
+    const trip = state.trips.find((t) => t.id === b.dataset.id);
+    if (trip) openEditor(trip);
+  });
+  $('#tripRows').addEventListener('keydown', (e) => {
+    const m = e.target.closest('[data-menu]');
+    if (m && e.key === 'ArrowDown') { e.preventDefault(); openMenu(m); }
+  });
+  $('#tripFilter').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-f]'); if (!b) return;
+    ui.tripFilter = b.dataset.f;
+    $$('#tripFilter .chip').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    closeMenu(false);
+    renderTrips();
+  });
+
+  /* =====================================================================
+     Sortable tables (Bookings, Members)
+     ===================================================================== */
+  const sorter = (keys, st) => (a, b) => { const ka = keys[st.sort](a), kb = keys[st.sort](b); return (ka < kb ? -1 : ka > kb ? 1 : 0) * st.dir; };
+  function wireSort(tableSel, st, numeric, redraw) {
+    $(tableSel).addEventListener('click', (e) => {
+      const b = e.target.closest('.sort'); if (!b) return;
+      const k = b.dataset.sort;
+      if (st.sort === k) st.dir = -st.dir; else { st.sort = k; st.dir = numeric.includes(k) ? -1 : 1; }
+      redraw();
+    });
+  }
+  const paintSort = (tableSel, st) => $$(`${tableSel} th.sortable`).forEach((th) => {
+    const k = $('.sort', th).dataset.sort;
+    if (k === st.sort) th.setAttribute('aria-sort', st.dir > 0 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
+  });
+
+  /* ---------- CSV: built here, downloaded as a file ---------- */
+  function downloadCsv(name, header, rows) {
+    const cell = (v) => {
+      let s = v == null ? '' : String(v);
+      if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;   // keep spreadsheet formulas from running
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const text = '﻿' + [header, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  /* =====================================================================
+     Bookings
+     ===================================================================== */
+  const BK_KEYS = {
+    createdAt: (r) => r.createdAt || '', name: (r) => String(r.name || r.email || '').toLowerCase(), trip: (r) => tripName(r).toLowerCase(),
+    spots: (r) => Number(r.spots) || 0, total: (r) => Number(r.total) || 0, paid: (r) => Number(r.paid) || 0,
+    balance: (r) => (isRefunded(r) ? -1 : Number(r.balance) || 0), status: (r) => STATE_LABEL[payState(r)],
+  };
+  function bookingRows() {
+    const q = ui.bk.q.trim().toLowerCase();
+    return state.reservations.filter((r) => {
+      const s = payState(r);
+      if (ui.bk.trip && r.tripId !== ui.bk.trip) return false;
+      const ok = { real: s !== 'preview', paid: s === 'full' || s === 'owed', full: s === 'full', owed: s === 'owed', refunded: s === 'refunded', preview: s === 'preview', all: true }[ui.bk.status];
+      if (ok === false) return false;
+      if (q && ![r.name, r.email, tripName(r)].some((v) => String(v || '').toLowerCase().includes(q))) return false;
+      return true;
+    }).sort(sorter(BK_KEYS, ui.bk));
+  }
+  function renderBookings() {
+    // trip choices: every trip that has a booking, newest first
+    const ids = [...new Set(state.reservations.map((r) => r.tripId))];
+    const opts = ids.map((id) => ({ id, name: tripName({ tripId: id, tripName: (state.reservations.find((r) => r.tripId === id) || {}).tripName }), start: tripOf(id).startDate || '' })).sort((a, b) => b.start.localeCompare(a.start));
+    if (ui.bk.trip && !ids.includes(ui.bk.trip)) ui.bk.trip = '';
+    $('#bkTrip').innerHTML = '<option value="">All trips</option>' + opts.map((o) => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('');
+    $('#bkTrip').value = ui.bk.trip; $('#bkStatus').value = ui.bk.status;
+    if ($('#bkQ').value !== ui.bk.q) $('#bkQ').value = ui.bk.q;
+    paintSort('#bkTable', ui.bk);
+    const rows = bookingRows(), t0 = today();
+    const all = ui.bk.status === 'all' || ui.bk.status === 'preview' ? state.reservations.length : real().length;
+    const coll = rows.filter((r) => !isDemo(r)).reduce((n, r) => n + (Number(r.paid) || 0), 0), owed = rows.filter(owes).reduce((n, r) => n + Number(r.balance), 0);
+    $('#bkCount').textContent = state.reservations.length ? `${rows.length === all ? plural(rows.length, 'booking') : `${rows.length} of ${plural(all, 'booking')}`} · ${money(coll)} collected · ${money(owed)} owed` : '';
+    $('#bkCsv').disabled = !rows.length;
+    $('#resRows').innerHTML = rows.length ? rows.map((r) => {
+      const d = owes(r) ? dueOf(r) : null, late = d && d.date < t0;
+      const inv = r.balanceInvoice && r.balanceInvoice.url && owes(r) ? ` · <a class="lnk" style="min-height:0" href="${esc(r.balanceInvoice.url)}" target="_blank" rel="noopener">Invoice</a>` : '';
+      return `
+      <tr>
+        <td class="nowrap">${esc(day(r.createdAt))}</td>
+        <td>${esc(r.name)}<div class="sub">${esc(r.email)}</div></td>
+        <td>${esc(tripName(r))}</td>
+        <td class="n">${esc(r.spots)}</td>
+        <td class="n">${money(r.total)}</td>
+        <td class="n">${money(r.paid)}</td>
+        <td class="n">${isRefunded(r) ? '–' : money(r.balance)}${d ? `<div class="sub nowrap">${late ? `<span class="owe-late">Overdue</span> ${esc(day(d.date))}` : `Due ${esc(day(d.date))}`}${inv}</div>` : ''}</td>
+        <td>${stateTag(r)}</td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="8" class="empty">${state.reservations.length ? 'No bookings match. Clear the search or pick another filter.' : 'No bookings yet.'}</td></tr>`;
+  }
+  $('#bkQ').addEventListener('input', (e) => { ui.bk.q = e.target.value; renderBookings(); });
+  $('#bkTrip').addEventListener('change', (e) => { ui.bk.trip = e.target.value; renderBookings(); });
+  $('#bkStatus').addEventListener('change', (e) => { ui.bk.status = e.target.value; renderBookings(); });
+  wireSort('#bkTable', ui.bk, ['createdAt', 'spots', 'total', 'paid', 'balance'], renderBookings);
+  $('#bkCsv').addEventListener('click', () => {
+    const rows = bookingRows(); if (!rows.length) return;
+    downloadCsv(`ce-tee-bookings-${today()}.csv`,
+      ['Booked', 'Name', 'Email', 'Trip', 'Trip dates', 'Spots', 'Total', 'Paid', 'Balance', 'Balance due', 'Payment', 'Invoice', 'Booking ID'],
+      rows.map((r) => { const d = owes(r) ? dueOf(r) : null, t = tripOf(r.tripId); return [localDay(r.createdAt), r.name, r.email, tripName(r), t.startDate ? `${t.startDate} to ${t.endDate}` : '', r.spots, r.total, r.paid, isRefunded(r) ? 0 : r.balance, d ? d.date : '', STATE_LABEL[payState(r)], (r.balanceInvoice && r.balanceInvoice.url) || '', r.id]; }));
+    flash($('#bkCsv'), `Downloaded ${rows.length}`);
+  });
+
+  /* =====================================================================
+     Members
+     ===================================================================== */
+  const MB_KEYS = { name: (u) => String(u.name || '').toLowerCase(), email: (u) => String(u.email || '').toLowerCase(), createdAt: (u) => u.createdAt || '', bookings: (u) => memberBookings(u).length };
+  function memberRows() {
+    const q = ui.mb.q.trim().toLowerCase();
+    return state.users.filter((u) => {
+      const ok = { all: true, verified: !!u.verified, unverified: !u.verified, admin: !!u.admin, google: !!u.google, booked: memberBookings(u).length > 0 }[ui.mb.kind];
+      if (!ok) return false;
+      if (q && ![u.name, u.email, u.practice].some((v) => String(v || '').toLowerCase().includes(q))) return false;
+      return true;
+    }).sort(sorter(MB_KEYS, ui.mb));
+  }
+  function renderMembers() {
+    paintSort('#mbTable', ui.mb);
+    if ($('#mbQ').value !== ui.mb.q) $('#mbQ').value = ui.mb.q;
+    const rows = memberRows();
+    $('#mbCount').textContent = state.users.length ? (rows.length === state.users.length ? plural(rows.length, 'member') : `${rows.length} of ${plural(state.users.length, 'member')}`) : '';
+    $('#mbCsv').disabled = !rows.length;
+    $('#memberRows').innerHTML = rows.length ? rows.map((u) => `
+      <tr>
+        <td>${esc(u.name)}${u.practice ? `<div class="sub">${esc(u.practice)}</div>` : ''}</td>
+        <td>${esc(u.email)}</td>
+        <td class="hide-s nowrap">${esc(day(u.createdAt))}</td>
+        <td class="n">${memberBookings(u).length}</td>
+        <td><div class="tags">${u.admin ? '<span class="tag admin">Admin</span>' : ''}${u.verified ? '<span class="tag published">Confirmed</span>' : '<span class="tag draft">Not confirmed</span>'}${u.google ? '<span class="tag google">Google</span>' : ''}</div></td>
+      </tr>`).join('') : `<tr><td colspan="5" class="empty">${state.users.length ? 'No members match. Clear the search or pick another filter.' : 'No accounts yet.'}</td></tr>`;
+  }
+  $('#mbQ').addEventListener('input', (e) => { ui.mb.q = e.target.value; renderMembers(); });
+  $('#mbKind').addEventListener('change', (e) => { ui.mb.kind = e.target.value; renderMembers(); });
+  wireSort('#mbTable', ui.mb, ['createdAt', 'bookings'], renderMembers);
+  $('#mbCsv').addEventListener('click', () => {
+    const rows = memberRows(); if (!rows.length) return;
+    downloadCsv(`ce-tee-members-${today()}.csv`, ['Name', 'Email', 'Practice', 'Joined', 'Email confirmed', 'Admin', 'Google sign-in', 'Bookings'],
+      rows.map((u) => [u.name, u.email, u.practice || '', localDay(u.createdAt), u.verified ? 'Yes' : 'No', u.admin ? 'Yes' : 'No', u.google ? 'Yes' : 'No', memberBookings(u).length]));
+    flash($('#mbCsv'), `Downloaded ${rows.length}`);
+  });
+
+  /* =====================================================================
+     Feedback
+     ===================================================================== */
+  function renderFeedback() {
+    const all = state.feedback;
+    const tripIds = [...new Set(all.map((f) => f.tripId))];
+    if (ui.fb.trip && !tripIds.includes(ui.fb.trip)) ui.fb.trip = '';
+    $('#fbTrip').innerHTML = '<option value="">All trips</option>' + feedbackGroups(all).map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');
+    $('#fbTrip').value = ui.fb.trip;
+    $('#fbTrip').closest('.tools').hidden = !all.length;
+    const fb = all.filter((f) => !ui.fb.trip || f.tripId === ui.fb.trip).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+
+    // distribution 5 → 1
+    const emailed = state.reservations.filter((r) => r.surveySentAt && !isRefunded(r) && (!ui.fb.trip || r.tripId === ui.fb.trip));
+    if (!fb.length) { $('#fbDist').innerHTML = '<p class="empty-msg">No ratings yet.</p>'; $('#fbSum').textContent = 'How guests scored the trip, out of 5.'; }
+    else {
+      const counts = [5, 4, 3, 2, 1].map((s) => ({ s, n: fb.filter((f) => Math.round(Number(f.rating)) === s).length }));
+      const top = Math.max(...counts.map((c) => c.n)), avg = fb.reduce((n, f) => n + (Number(f.rating) || 0), 0) / fb.length;
+      const answered = new Set(fb.map((f) => f.reservationId)), resp = Math.min(emailed.length, emailed.filter((r) => answered.has(r.id)).length);
+      $('#fbSum').textContent = `Average ${avg.toFixed(1)} from ${plural(fb.length, 'rating')}${emailed.length ? `. ${resp} of ${emailed.length} guests emailed answered (${pct(resp, emailed.length)}%).` : '.'}`;
+      $('#fbDist').innerHTML = `<ul class="hb">${counts.map((c) => `<li><span>${c.s} ${c.s === 1 ? 'star' : 'stars'}</span><span class="tr" role="img" aria-label="${c.s} stars: ${plural(c.n, 'rating')}">${c.n ? `<i style="width:${(c.n / top) * 100}%"></i>` : ''}</span><span class="f">${c.n} · ${pct(c.n, fb.length)}%</span></li>`).join('')}</ul>`;
+    }
+
+    $('#fbAvg').hidden = !fb.length;
+    $('#fbTripRows').innerHTML = feedbackGroups(fb).map((g) => {
+      const t = tripOf(g.id), avg = (g.sum / g.n).toFixed(1);
+      return `
+      <tr>
+        <td><div class="name">${esc(g.name)}</div>${t.startDate ? `<div class="sub">${esc(range(t.startDate, t.endDate))}</div>` : ''}</td>
+        <td class="n"><span class="avg-line" aria-hidden="true"><b class="avg">${avg}</b> ★ <span class="sub">from ${g.n}</span></span><span class="sr-only">${avg} out of 5, from ${g.n} ${g.n === 1 ? 'response' : 'responses'}</span></td>
+      </tr>`;
+    }).join('');
+    $('#fbRows').innerHTML = fb.length ? fb.map((f) => `
+      <tr>
+        <td class="sub nowrap">${esc(day(f.at))}</td>
+        <td>${esc(tripName(f))}</td>
+        <td>${esc(f.name)}<div class="sub">${esc(f.email)}</div></td>
+        <td>${stars(f.rating)}</td>
+        <td class="fb-comment">${f.comment ? esc(f.comment) : '<span class="sub">–</span>'}</td>
+      </tr>`).join('') : '<tr><td colspan="5" class="empty">No feedback yet. Guests get the email the morning after their trip.</td></tr>';
+  }
+  $('#fbTrip').addEventListener('change', (e) => { ui.fb.trip = e.target.value; renderFeedback(); });
+
+  /* ---------- overview controls ---------- */
+  $('#withPreview').addEventListener('change', (e) => {
+    ui.withPreview = e.target.checked;
+    try { localStorage.setItem('ce-admin-preview', ui.withPreview ? '1' : '0'); } catch (ex) {}
+    renderOverview(); renderMembers();
+  });
+  $('#range').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-r]'); if (!b) return;
+    ui.range = b.dataset.r;
+    try { localStorage.setItem('ce-admin-range', ui.range); } catch (ex) {}
+    renderActivity();
+  });
+  // "All balances" opens Bookings filtered to balances owed
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-goto]'); if (!a) return;
+    ui.bk.status = a.dataset.goto; ui.bk.sort = 'balance'; ui.bk.dir = -1;
+    renderBookings();
+  });
+
+  /* ---------- views: one at a time, deep-linkable as #overview, #trips, #bookings, #members, #feedback ---------- */
+  const VIEWS = ['overview', 'trips', 'bookings', 'members', 'feedback'];
+  function route(moveFocus) {
+    let v = location.hash.slice(1).toLowerCase();
+    if (v === 'reservations' || v === 'res') v = 'bookings';
+    if (!VIEWS.includes(v)) v = 'overview';
+    closeMenu(false, true); hideTip();
+    $$('[data-view]').forEach((p) => { p.hidden = p.dataset.view !== v; });
+    $$('.rail a').forEach((a) => { if (a.hash === '#' + v) { a.setAttribute('aria-current', 'page'); a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else a.removeAttribute('aria-current'); });
+    const main = $('main'), topY = main.getBoundingClientRect().top + scrollY - 70;
+    if (scrollY > topY) scrollTo({ top: Math.max(0, topY) });
+    if (moveFocus) $('#h-' + v).focus({ preventScroll: true });
+  }
+  addEventListener('hashchange', () => route(true));
+  route(false);
+
+  /* =====================================================================
+     Trip editor
+     ===================================================================== */
   const editor = $('#editor'), form = $('#tripForm');
   // professions come from /industries.json; add one there and it shows up here
   let industries = [{ id: 'dentistry', name: 'Dentistry' }];
@@ -575,14 +1520,12 @@
     image: (v) => (!v.trim() || /^(\/img\/|\/uploads\/|https:\/\/)/.test(v.trim()) ? '' : 'Use a photo from the library, an upload, or a link starting with https://'),
   };
   // after a failed save, a field's message goes away as soon as it's fixed (new ones wait for the next save)
-  form.addEventListener('input', (e) => {
+  const recheck = (e) => {
     const el = e.target;
     if (el.getAttribute('aria-invalid') === 'true' && form._rules && form._rules[el.name] && !form._rules[el.name](el.value, form)) clearError(el);
-  });
-  form.addEventListener('change', (e) => {   // date pickers and selects
-    const el = e.target;
-    if (el.getAttribute('aria-invalid') === 'true' && form._rules && form._rules[el.name] && !form._rules[el.name](el.value, form)) clearError(el);
-  });
+  };
+  form.addEventListener('input', recheck);
+  form.addEventListener('change', recheck);   // date pickers and selects
   // Ctrl/Cmd+Enter in a text area saves (plain Enter is a new line)
   form.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.tagName === 'TEXTAREA' && !e.isComposing) {
@@ -605,7 +1548,7 @@
       // a new trip becomes an edit of itself, so a second Save updates it instead of making another
       if (!editing && out && out.trip) { editing = out.trip.id; $('#editorTitle').textContent = 'Edit trip'; }
       setBusy(save, false, null, form);
-      // confirmed on the button ("Saved" for ~1.5s); the editor stays open and the table refreshes behind it
+      // confirmed on the button ("Saved" for ~1.5s); the editor stays open and the tables refresh behind it
       save.firstElementChild.textContent = 'Saved';
       $('#cancel').firstElementChild.textContent = 'Close';
       savedTimer = setTimeout(() => { savedTimer = 0; if (!isBusy(save)) save.firstElementChild.textContent = 'Save trip'; }, 1500);
@@ -613,29 +1556,6 @@
       return;
     } catch (ex) { $('#formError').textContent = ex.message; }
     setBusy(save, false, null, form);
-  });
-
-  $('#tripRows').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-act]'); if (!b || isBusy(b)) return;
-    const trip = state.trips.find((t) => t.id === b.dataset.id);
-    const act = b.dataset.act;
-    if (!trip) return;
-    if (act === 'edit') return openEditor(trip);
-    if (act === 'copy') return openEditor(trip, true);
-    if (act === 'survey') return survey(b, trip);
-    let work = null, label = '';
-    if (act === 'archive' && confirm(`Archive "${trip.name}"? It will come off the website. You can restore it from the Archived list.`)) { label = 'Archiving…'; work = () => call('PUT', `/api/admin/trips/${trip.id}`, { ...trip, status: 'archived' }); }
-    if (act === 'restore') { label = 'Restoring…'; work = () => call('PUT', `/api/admin/trips/${trip.id}`, { ...trip, status: 'draft' }); }
-    if (act === 'del' && confirm(`Permanently delete "${trip.name}"? This cannot be undone.`)) { label = 'Deleting…'; work = () => call('DELETE', `/api/admin/trips/${trip.id}`); }
-    if (!work) return;
-    // the row's other buttons wait too, so a second action can't start on the same trip
-    const row = $$('[data-act]', b.closest('tr'));
-    row.forEach((x) => { if (x !== b) x.disabled = true; });
-    setBusy(b, true, label);
-    try { await work(); await load(); }   // load() redraws the table with fresh buttons
-    catch (ex) { alert(ex.message); }
-    setBusy(b, false);
-    row.forEach((x) => { x.disabled = false; });
   });
 
   load();
