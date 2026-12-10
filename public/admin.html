@@ -234,6 +234,12 @@
   @starting-style { .menu { opacity: 0; transform: scale(.95); } }
   .menu button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 6px; background: none; color: var(--ink); text-align: left; font: 500 15px/1.2 var(--body); cursor: pointer; }
   .menu button.danger { color: var(--flag-dk); }
+  .row-del { display: block; margin-top: 6px; padding: 2px 0; border: 0; background: none; color: var(--flag-dk); font: 500 12px/1.4 var(--head); text-decoration: underline; cursor: pointer; }
+  .row-del:disabled { opacity: .5; cursor: default; }
+  .invite-box > span { display: block; }
+  .invite-row { display: flex; gap: 8px; margin-top: 7px; }
+  .invite-row input { flex: 1; min-width: 0; margin: 0 !important; font-size: 13px !important; }
+  .tag.private { color: var(--ink); border-style: dashed; }
   .menu button:focus-visible { outline-offset: -2px; }
   .menu hr { border: 0; border-top: 1px solid var(--paper-2); margin: 4px 6px; }
   @media (hover: hover) and (pointer: fine) { .menu button:not([disabled]):hover { background: var(--paper-2); } }
@@ -544,6 +550,14 @@
           <option value="archived">Archived</option>
         </select>
       </label>
+      <label class="field c3">Who can see it
+        <select name="visibility">
+          <option value="public">Everyone (listed on the site)</option>
+          <option value="private">Invite only (hidden; share its link)</option>
+        </select>
+        <small>Invite-only trips never appear in lists. Anyone you send the link to can see and book it.</small>
+      </label>
+      <div class="field c3 invite-box" id="inviteBox" hidden><span>Invite link</span><div class="invite-row"><input id="inviteLink" readonly><button class="btn btn-sm" type="button" id="inviteCopy"><span>Copy</span></button></div><small id="inviteNote"></small></div>
       <label class="field c2">Profession<select name="industry"></select><small>Which profession this trip is for.</small></label>
       <label class="field c2">First day<input name="startDate" type="date" required></label>
       <label class="field c2">Last day<input name="endDate" type="date" required></label>
@@ -1106,7 +1120,7 @@
         <td class="hide-s">${t.image ? `<img class="thumb" src="${esc(t.image)}" alt="" width="64" height="48" loading="lazy">` : ''}</td>
         <td><div class="name">${esc(t.name)}</div><div class="sub">${esc(t.club || '')}${t.club ? ' · ' : ''}${esc(t.location)}${t.credits ? ` · ${esc(t.credits)} CE hours` : ''}</div></td>
         <td class="nowrap">${esc(range(t.startDate, t.endDate))}<div class="sub">${tripWhen(t)}</div></td>
-        <td><span class="tag ${esc(t.status)}">${t.status === 'soldout' ? 'Sold out' : t.status === 'published' ? 'On the site' : t.status === 'draft' ? 'Draft' : 'Archived'}</span>${t.surveySentAt ? `<div class="sub nowrap" style="margin-top:6px">Feedback sent ${esc(day(t.surveySentAt))}</div>` : ''}</td>
+        <td><span class="tag ${esc(t.status)}">${t.status === 'soldout' ? 'Sold out' : t.status === 'published' ? 'On the site' : t.status === 'draft' ? 'Draft' : 'Archived'}</span>${t.visibility === 'private' ? ' <span class="tag private">Invite only</span>' : ''}${t.surveySentAt ? `<div class="sub nowrap" style="margin-top:6px">Feedback sent ${esc(day(t.surveySentAt))}</div>` : ''}</td>
         <td class="spots"><div class="mbar" role="img" aria-label="${booked} booked${held ? `, ${held} held` : ''}, of ${cap} spots">${w1 ? `<i class="s1" style="width:${w1}%"></i>` : ''}${w2 ? `<i class="s2" style="width:${w2}%"></i>` : ''}</div><span class="num sub">${booked}${held ? ` + ${held} held` : ''} / ${cap}</span></td>
         <td class="n hide-s">${money(t.price)}<div class="sub">${money(t.deposit)} deposit</div></td>
         <td class="n">${money(coll)}<div class="sub">${owed ? money(owed) + ' owed' : res.length ? 'Nothing owed' : 'No bookings'}</div></td>
@@ -1181,6 +1195,7 @@
     const hasRes = state.reservations.some((r) => r.tripId === t.id);
     menu.innerHTML = [
       '<button type="button" role="menuitem" data-act="copy"><span>Duplicate</span></button>',
+      t.visibility === 'private' && t.inviteKey ? '<button type="button" role="menuitem" data-act="invite"><span>Copy invite link</span></button>' : '',
       hasRes ? surveyHtml(t) : '',
       '<hr>',
       t.status === 'archived'
@@ -1226,6 +1241,7 @@
     if (!trip) return;
     if (act === 'copy') { closeMenu(false); openEditor(trip, true); return; }
     if (act === 'survey') { survey(b, trip); return; }
+    if (act === 'invite') { copyText(inviteUrl(trip)).then(() => { flash(b, 'Link copied'); }, () => prompt('Copy this invite link:', inviteUrl(trip))); return; }
     let work = null, label = '', done = '';
     if (act === 'archive' && confirm(`Archive "${trip.name}"? It will come off the website. You can restore it from the Archived list.`)) { label = 'Archiving…'; done = 'archived'; work = () => call('PUT', `/api/admin/trips/${trip.id}`, { ...trip, status: 'archived' }); }
     if (act === 'restore') { label = 'Restoring…'; done = 'restored as a draft'; work = () => call('PUT', `/api/admin/trips/${trip.id}`, { ...trip, status: 'draft' }); }
@@ -1340,7 +1356,7 @@
         <td class="n">${money(r.total)}</td>
         <td class="n">${money(r.paid)}</td>
         <td class="n">${isRefunded(r) ? '–' : money(r.balance)}${d ? `<div class="sub nowrap">${late ? `<span class="owe-late">Overdue</span> ${esc(day(d.date))}` : `Due ${esc(day(d.date))}`}${inv}</div>` : ''}</td>
-        <td>${stateTag(r)}</td>
+        <td>${stateTag(r)}<button class="row-del" type="button" data-del-res="${esc(r.id)}">Delete</button></td>
       </tr>`;
     }).join('') : `<tr><td colspan="8" class="empty">${state.reservations.length ? 'No bookings match. Clear the search or pick another filter.' : 'No bookings yet.'}</td></tr>`;
   }
@@ -1432,9 +1448,27 @@
         <td>${esc(tripName(f))}</td>
         <td>${esc(f.name)}<div class="sub">${esc(f.email)}</div></td>
         <td>${stars(f.rating)}</td>
-        <td class="fb-comment">${f.comment ? esc(f.comment) : '<span class="sub">–</span>'}</td>
+        <td class="fb-comment">${f.comment ? esc(f.comment) : '<span class="sub">–</span>'}<button class="row-del" type="button" data-del-fb="${esc(f.id)}">Delete</button></td>
       </tr>`).join('') : '<tr><td colspan="5" class="empty">No feedback yet. Guests get the email the morning after their trip.</td></tr>';
   }
+  // delete a booking or rating record (test bookings, mistakes). Nothing is refunded in Stripe.
+  $('#resRows').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-del-res]'); if (!b) return;
+    const r = state.reservations.find((x) => x.id === b.dataset.delRes); if (!r) return;
+    const paidNote = !isDemo(r) && !isRefunded(r) && Number(r.paid) > 0 ? '\n\nThis only removes the record from the site. It does NOT refund money in Stripe: do that in the Stripe dashboard first if needed.' : '';
+    if (!confirm(`Delete the booking for ${r.name || r.email} on ${tripName(r)}? Its spots go back on sale and its rating is removed. This cannot be undone.${paidNote}`)) return;
+    b.disabled = true; b.textContent = 'Deleting…';
+    try { await call('DELETE', `/api/admin/reservations/${encodeURIComponent(r.id)}`); await load(); }
+    catch (ex) { alert(ex.message); b.disabled = false; b.textContent = 'Delete'; }
+  });
+  $('#fbRows').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-del-fb]'); if (!b) return;
+    const f = state.feedback.find((x) => x.id === b.dataset.delFb); if (!f) return;
+    if (!confirm(`Delete the ${f.rating}-star rating from ${f.name || f.email}? This cannot be undone.`)) return;
+    b.disabled = true; b.textContent = 'Deleting…';
+    try { await call('DELETE', `/api/admin/feedback/${encodeURIComponent(f.id)}`); await load(); }
+    catch (ex) { alert(ex.message); b.disabled = false; b.textContent = 'Delete'; }
+  });
   $('#fbTrip').addEventListener('change', (e) => { ui.fb.trip = e.target.value; renderFeedback(); });
 
   /* =====================================================================
@@ -1514,7 +1548,19 @@
     '/img/logos/victoria-national.png': { short: 'Victoria National', club: 'Victoria National Golf Club', location: 'Newburgh, Indiana' },
     '/img/logos/stonewall.png': { short: 'Stonewall', club: 'Stonewall', location: 'Elverson, Pennsylvania' },
   };
-  const FIELDS = ['name', 'club', 'logo', 'location', 'status', 'industry', 'startDate', 'endDate', 'tagline', 'blurb', 'courseTitle', 'credits', 'courseCode', 'courseFormat', 'instructor', 'courseSummary', 'courseTopics',
+  // invite-only trips: the link that lets someone see and book a hidden trip
+  const inviteUrl = (t) => `${location.origin}/trips?invite=${encodeURIComponent(t.inviteKey)}#trip-${t.id}`;
+  const copyText = (text) => (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard')));
+  const showInvite = () => {
+    if (!form.visibility.value) form.visibility.value = 'public';
+    const trip = editing && state.trips.find((t) => t.id === editing);
+    const priv = form.visibility.value === 'private', key = trip && trip.visibility === 'private' && trip.inviteKey;
+    $('#inviteBox').hidden = !priv;
+    $('#inviteLink').value = key ? inviteUrl(trip) : '';
+    $('#inviteCopy').hidden = !key;
+    $('#inviteNote').textContent = key ? 'Send this to the people you want to invite.' + (trip.status === 'published' || trip.status === 'soldout' ? '' : ' It works once the trip is Published.') : 'Save the trip to get its invite link.';
+  };
+  const FIELDS = ['name', 'club', 'logo', 'location', 'status', 'visibility', 'industry', 'startDate', 'endDate', 'tagline', 'blurb', 'courseTitle', 'credits', 'courseCode', 'courseFormat', 'instructor', 'courseSummary', 'courseTopics',
     'architect', 'style', 'par', 'yards', 'golf', 'lodging', 'itinerary', 'travel', 'price', 'deposit', 'balanceDueDate', 'capacity', 'booked', 'image',
     'objectives', 'provider', 'approval', 'ceTuition', 'notIncluded', 'cancellation'];
   function openEditor(trip, copy) {
@@ -1546,10 +1592,13 @@
   }
   const preview = () => {
     $('#preview').src = form.image.value || '';
+    showInvite();
     $('#logoPrevWrap').hidden = !form.logo.value; $('#logoPreview').src = form.logo.value || '';
     for (const b of $('#logoGrid').children) b.setAttribute('aria-pressed', String(b.dataset.logo === form.logo.value));
   };
   form.logoPick.addEventListener('change', () => { form.logo.value = form.logoPick.value; preview(); });
+  form.visibility.addEventListener('change', showInvite);
+  $('#inviteCopy').addEventListener('click', (e) => { const b = e.currentTarget; copyText($('#inviteLink').value).then(() => flash(b, 'Copied'), () => { $('#inviteLink').select(); }); });
   // click a club tile: set the logo, and fill the club name and location if they're still empty
   $('#logoGrid').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-logo]'); if (!b) return;

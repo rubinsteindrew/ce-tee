@@ -1143,3 +1143,12 @@ html.calm::view-transition-old(*), html.calm::view-transition-new(*), html.calm:
   .page-head { padding-top: 104px; grid-template-columns: 1fr; }
   .page-top { padding-top: 104px; }
 }
+
+/* menu fits short and narrow windows: text scales with the smaller of width and height,
+   stays clear of the header, and scrolls instead of spilling off the bottom */
+@media (max-width: 1020px) {
+  .nav-links { justify-content: safe center; overflow-y: auto; overscroll-behavior: contain; gap: 2px; padding: 92px var(--gut) 32px; }
+  .nav-links a, .nav-links .nav-out { font-size: clamp(1.9rem, min(11vw, 7vh), 4.5rem); line-height: 1.04; min-height: 44px; }
+  .nav-links a.menu-only { margin-top: 14px; }
+  .nav-links .nav-out { display: block; padding: 0; }
+}

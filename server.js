@@ -131,6 +131,7 @@ const TRIP_FIELDS = {
   tagline: 'string', blurb: 'string', itinerary: 'string', travel: 'string', architect: 'string', style: 'string', golf: 'string', lodging: 'string',
   courseCode: 'string', courseTitle: 'string', courseFormat: 'string', courseSummary: 'string', courseTopics: 'string',
   instructor: 'string', status: 'string', industry: 'string', logo: 'string', balanceDueDate: 'string',
+  visibility: 'string',   // 'public' (listed on the site) or 'private' (invite-only: only reachable with its invite link)
   // CE accreditation and terms: provider name, the provider's exact required statement, objectives (one per line),
   // cancellation/refund terms in plain words, and what the price leaves out
   provider: 'string', approval: 'string', objectives: 'string', cancellation: 'string', notIncluded: 'string',
@@ -157,9 +158,14 @@ function cleanTrip(input, base = {}) {
   if (trip.logo && !new RegExp(`^(${IMG_PATH})$`).test(trip.logo)) throw new Error('The club logo must be from the logo list, an upload or an https:// link.');
   if (trip.ceTuition > 0 && trip.price > 0 && trip.ceTuition > trip.price) throw new Error('The CE tuition is more than the price.');
   if (trip.notIncluded) trip.notIncluded = trip.notIncluded.slice(0, 300);
+  trip.visibility = trip.visibility === 'private' ? 'private' : 'public';
+  // invite-only trips get a secret key for their link; it is kept when the trip is edited (it isn't an input field)
+  if (trip.visibility === 'private' && !trip.inviteKey) trip.inviteKey = crypto.randomBytes(12).toString('hex');
   return trip;
 }
 const visible = (t) => t.status === 'published' || t.status === 'soldout';
+// who can see a trip: public ones when visible; invite-only ones only with the matching invite key
+const canSee = (t, key) => visible(t) && (t.visibility !== 'private' || (!!key && !!t.inviteKey && safeEqual(key, t.inviteKey)));
 // A hold reserves spots for the life of a Stripe Checkout session so two people can't pay for the last spot.
 const activeHolds = () => read('holds').filter((h) => h.exp > Date.now());
 const heldSpots = (tripId, holds) => holds.filter((h) => h.tripId === tripId).reduce((n, h) => n + h.spots, 0);
@@ -182,7 +188,7 @@ function balanceDue(t) {
   const d = t.balanceDueDate || (t.startDate ? new Date(Date.parse(t.startDate + 'T00:00:00Z') - BALANCE_DUE_DAYS * 864e5).toISOString().slice(0, 10) : '');
   return d && d >= new Date().toISOString().slice(0, 10) ? d : '';
 }
-const publicTrip = (t, holds = activeHolds()) => {
+const publicTrip = ({ inviteKey, ...t }, holds = activeHolds()) => {   // never send the invite key out
   const spotsLeft = Math.max(0, (t.capacity || 0) - (t.booked || 0) - heldSpots(t.id, holds));
   return { ...t, ...ceTerms(t), ...tripMoney(t), balanceDueDate: balanceDue(t), spotsLeft, status: t.status === 'soldout' || spotsLeft === 0 ? 'soldout' : 'published' };
 };
@@ -243,7 +249,7 @@ function organizationLd(base) {
 }
 function eventsLd(base) {
   const today = new Date().toISOString().slice(0, 10), holds = activeHolds();
-  return read('trips').filter((t) => visible(t) && t.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate)).map((raw) => {
+  return read('trips').filter((t) => canSee(t) && t.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate)).map((raw) => {
     const t = publicTrip(raw, holds);
     return {
       '@context': 'https://schema.org', '@type': 'Event',
@@ -743,7 +749,7 @@ async function api(req, res, url) {
   // calendar file for a published trip (linked from the booking confirmation email)
   const ics = req.method === 'GET' && url.pathname.match(/^\/api\/trips\/([a-z0-9-]{1,80})\/calendar\.ics$/);
   if (ics) {
-    const t = read('trips').find((x) => x.id === ics[1] && visible(x));
+    const t = read('trips').find((x) => x.id === ics[1] && canSee(x, url.searchParams.get('invite')));
     if (!t) return send(res, 404, { error: 'Trip not found.' });
     res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="${t.id}.ics"`, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
     return res.end(tripIcs(t, baseUrl(req)));
@@ -769,7 +775,8 @@ async function api(req, res, url) {
 
   if (route === 'GET /api/trips') {
     const holds = activeHolds();
-    const trips = read('trips').filter(visible).map((t) => publicTrip(t, holds)).sort((a, b) => a.startDate.localeCompare(b.startDate));
+    const invite = url.searchParams.get('invite') || '';
+    const trips = read('trips').filter((t) => canSee(t, invite)).map((t) => publicTrip(t, holds)).sort((a, b) => a.startDate.localeCompare(b.startDate));
     // payments: 'live' whenever Stripe is connected (test or live key); paymentsMode tells them apart
     return send(res, 200, { trips, payments: STRIPE_SECRET_KEY ? 'live' : 'demo', paymentsMode: STRIPE_MODE });
   }
@@ -1012,7 +1019,7 @@ async function api(req, res, url) {
     // starting a new checkout replaces this member's earlier unfinished one for the same trip
     const mine = (h) => h.userId === me.id && h.tripId === b.tripId;
     const otherHolds = activeHolds().filter((h) => !mine(h));
-    const trip = read('trips').filter(visible).map((t) => publicTrip(t, otherHolds)).find((t) => t.id === b.tripId);
+    const trip = read('trips').filter((t) => canSee(t, String(b.invite || ''))).map((t) => publicTrip(t, otherHolds)).find((t) => t.id === b.tripId);
     if (!trip) return send(res, 404, { error: 'That trip is no longer available.' });
     if (spots > trip.spotsLeft) return send(res, 409, { error: trip.spotsLeft ? `Only ${trip.spotsLeft} spot${trip.spotsLeft > 1 ? 's' : ''} left on this trip.` : 'This trip is sold out.' });
     // what's charged now: the deposit, or (when the trip has a price above its deposit) the whole amount
@@ -1164,6 +1171,28 @@ async function api(req, res, url) {
       trips.push(trip); write('trips', trips);
       logEvent('trip_saved', { name: me.name, email: me.email, tripId: trip.id, tripName: trip.name, detail: 'created' });
       return send(res, 201, { trip });
+    }
+    // delete a booking record (test bookings, mistakes). Site records only: nothing is refunded in Stripe.
+    const dr = route.match(/^DELETE \/api\/admin\/reservations\/([\w-]{8,64})$/);
+    if (dr) {
+      const all = read('reservations'), r = all.find((x) => x.id === dr[1]);
+      if (!r) return send(res, 404, { error: 'Booking not found.' });
+      write('reservations', all.filter((x) => x !== r));
+      if (r.status !== 'refunded') {   // a refunded booking already gave its spots back
+        const trips = read('trips'), t = trips.find((x) => x.id === r.tripId);
+        if (t) { t.booked = Math.max(0, (t.booked || 0) - (r.spots || 1)); write('trips', trips); }
+      }
+      write('feedback', read('feedback').filter((f) => f.reservationId !== r.id));   // its rating goes with it
+      logEvent('booking_deleted', { name: me.name, email: me.email, tripId: r.tripId, tripName: r.tripName, detail: `${r.name || r.email || 'guest'}, ${r.status || 'paid'}` });
+      return send(res, 200, { ok: true });
+    }
+    const df = route.match(/^DELETE \/api\/admin\/feedback\/([\w-]{8,64})$/);
+    if (df) {
+      const all = read('feedback'), f = all.find((x) => x.id === df[1]);
+      if (!f) return send(res, 404, { error: 'Rating not found.' });
+      write('feedback', all.filter((x) => x !== f));
+      logEvent('rating_deleted', { name: me.name, email: me.email, tripId: f.tripId, tripName: f.tripName, detail: `${f.rating} stars from ${f.name || f.email || 'guest'}` });
+      return send(res, 200, { ok: true });
     }
     // send the post-trip feedback email now (normally automatic the day after the trip)
     const sv = route.match(/^POST \/api\/admin\/trips\/([a-z0-9-]+)\/survey$/);

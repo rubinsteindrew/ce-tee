@@ -92,7 +92,7 @@
     // the trip's course photo, club logo and balance date, from the public trip list
     async function dress(tripId, kind) {
       let t = null;
-      try { t = tripId && (await (await fetch('/api/trips')).json()).trips.find((x) => x.id === tripId); } catch { /* keep the plain page */ }
+      try { t = tripId && (await (await fetch('/api/trips' + (sessionStorage.getItem('ce-invite') ? '?invite=' + encodeURIComponent(sessionStorage.getItem('ce-invite')) : ''))).json()).trips.find((x) => x.id === tripId); } catch { /* keep the plain page */ }
       let due = 'before the trip';
       if (t && t.balanceDueDate) due = `by ${longDate(t.balanceDueDate)}${daysBetween(t.balanceDueDate, t.startDate) === 45 ? ', 45 days before the trip' : ''}`;
       $('okMsg').textContent = {

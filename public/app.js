@@ -506,6 +506,9 @@
   /* ---------- trips data (home list, course catalog, trip cards) ---------- */
   const upList = $('#upList'), catalog = $('#catalog'), list = $('#tripList'), instList = $('#instList');
   let trips = [], payments = 'demo';
+  // invite-only trips: their link carries ?invite=KEY. Remember it for this visit so sign-in round trips keep it.
+  const INVITE = (() => { try { const k = new URLSearchParams(location.search).get('invite'); if (k) sessionStorage.setItem('ce-invite', k); return k || sessionStorage.getItem('ce-invite') || ''; } catch (e) { return ''; } })();
+  const inviteQ = INVITE ? `?invite=${encodeURIComponent(INVITE)}` : '';
   const slugify = (s) => String(s || '').toLowerCase().replace(/^dr\.?\s+/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const initials = (n) => ((n || '').replace(/\b(Golf|Club|The)\b/g, '').match(/[A-Z]/g) || ['C']).slice(0, 2).join('');
 
@@ -666,7 +669,7 @@
             <div class="meter"><i data-w="${pct}"></i></div>
             <p class="meter-l"><span class="${few || out ? 'few' : ''}">${out ? 'Full' : `${t.spotsLeft} of ${esc(t.capacity)} spots open`}</span></p>
             <button class="btn btn-flag btn-wide" type="button" data-reserve="${esc(t.id)}" ${out ? 'disabled' : ''}><span>${out ? 'Sold out' : t.deposit > 0 ? 'Reserve with deposit' : 'Reserve a spot'}</span></button>
-            <p class="ticket-terms">${t.cancellation ? `<b>Cancellation:</b> ${esc(t.cancellation)}` : '<b>Cancellation:</b> refund minus 25% more than 45 days out; no refund within 45 days unless your spot is filled. <a href="/cancellation">Full policy</a>'}</p>
+            <p class="ticket-terms">${t.cancellation ? `<b>Cancellation:</b> ${esc(t.cancellation)}` : '<b>Cancellation:</b> refund minus a $250 fee more than 45 days out; no refund within 45 days unless your spot is filled. <a href="/cancellation">Full policy</a>'}</p>
             ${out ? `<form class="waitlist waitlist-sm" data-waitlist data-trip="${esc(t.id)}" novalidate><label for="wl-${esc(t.id)}">Email me if a spot opens</label><div class="waitlist-row"><input id="wl-${esc(t.id)}" name="email" type="email" autocomplete="email" enterkeyhint="send" placeholder="you@practice.com" required><button class="btn btn-ink" type="submit"><span>Notify me</span></button></div><p class="waitlist-msg form-err" role="status"></p></form>` : ''}
           </div>
         </div>
@@ -680,7 +683,7 @@
       const spotsLeft = Math.max(0, (t.capacity || 0) - (t.booked || 0));
       return { ...t, spotsLeft, status: t.status === 'soldout' || spotsLeft === 0 ? 'soldout' : 'published' };
     }).sort((a, b) => a.startDate.localeCompare(b.startDate));
-    fetch('/api/trips').then((r) => { if (!r.ok) throw new Error('no api'); return r.json(); })
+    fetch('/api/trips' + inviteQ).then((r) => { if (!r.ok) throw new Error('no api'); return r.json(); })
       .catch(() => fetch('/trips.json').then((r) => r.json()).then((all) => ({ trips: visibleTrips(all), payments: 'static' })))
       .then((data) => {
       trips = data.trips || []; payments = data.payments;
@@ -830,7 +833,7 @@
       $('#gateSoon').hidden = !isStatic;
       document.querySelectorAll('#reserveGate .btn').forEach((x) => { x.hidden = isStatic; });
       if (!u) {
-        const next = encodeURIComponent(`/trips#trip-${current.id}`);
+        const next = encodeURIComponent(`/trips${inviteQ}#trip-${current.id}`);
         $('#gateIn').href = `/account?next=${next}`;
         $('#gateUp').href = `/account?mode=signup&next=${next}`;
       } else {
@@ -856,12 +859,12 @@
     CE.form.handle(form, {
       label: 'One moment…',
       submit: async () => {
-        const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tripId: current.id, spots: +form.spots.value, plan: planOf() }) });
+        const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tripId: current.id, spots: +form.spots.value, plan: planOf(), invite: INVITE }) });
         const data = await r.json().catch(() => ({}));
         if (!r.ok || !data.url) {
           const ex = new Error(data.error || 'Something went wrong. Please try again.');
           if (r.status === 403 && data.code === 'verify-email') ex.html = `${esc(ex.message)} <a href="/account">Go to your account</a>`;
-          else if (r.status === 401) ex.html = `${esc(ex.message)} <a href="/account?next=${encodeURIComponent(`/trips#trip-${current.id}`)}">Sign in again</a>`;
+          else if (r.status === 401) ex.html = `${esc(ex.message)} <a href="/account?next=${encodeURIComponent(`/trips${inviteQ}#trip-${current.id}`)}">Sign in again</a>`;
           throw ex;
         }
         location.href = data.url;
