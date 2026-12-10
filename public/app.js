@@ -666,7 +666,7 @@
             <div class="meter"><i data-w="${pct}"></i></div>
             <p class="meter-l"><span class="${few || out ? 'few' : ''}">${out ? 'Full' : `${t.spotsLeft} of ${esc(t.capacity)} spots open`}</span></p>
             <button class="btn btn-flag btn-wide" type="button" data-reserve="${esc(t.id)}" ${out ? 'disabled' : ''}><span>${out ? 'Sold out' : t.deposit > 0 ? 'Reserve with deposit' : 'Reserve a spot'}</span></button>
-            <p class="ticket-terms">${t.cancellation ? `<b>Cancellation:</b> ${esc(t.cancellation)}` : 'Cancellation terms are being finalized. Questions before you book: <a href="mailto:support@ce-tee.com">support@ce-tee.com</a>'}</p>
+            <p class="ticket-terms">${t.cancellation ? `<b>Cancellation:</b> ${esc(t.cancellation)}` : '<b>Cancellation:</b> refund minus 25% more than 45 days out; no refund within 45 days unless your spot is filled. <a href="/cancellation">Full policy</a>'}</p>
             ${out ? `<form class="waitlist waitlist-sm" data-waitlist data-trip="${esc(t.id)}" novalidate><label for="wl-${esc(t.id)}">Email me if a spot opens</label><div class="waitlist-row"><input id="wl-${esc(t.id)}" name="email" type="email" autocomplete="email" enterkeyhint="send" placeholder="you@practice.com" required><button class="btn btn-ink" type="submit"><span>Notify me</span></button></div><p class="waitlist-msg form-err" role="status"></p></form>` : ''}
           </div>
         </div>
@@ -839,9 +839,10 @@
         form.spots.value = '1';
         form.querySelector('input[name=plan][value=deposit]').checked = true;
         err.textContent = '';
-        $('#reserveFine').textContent = payments === 'live'
+        $('#reserveFine').innerHTML = (payments === 'live'
           ? "You'll pay on Stripe's secure page."
-          : 'Preview mode: payments are not connected yet, so no card will be charged.';
+          : 'Preview mode: payments are not connected yet, so no card will be charged.') +
+          ' By reserving you agree to our <a href="/cancellation" target="_blank">cancellation &amp; refund policy</a>.';
         total();
       }
       dlg.showModal();
