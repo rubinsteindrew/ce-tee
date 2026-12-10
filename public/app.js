@@ -520,9 +520,17 @@
   const industriesReady = fetch('/industries.json').then((r) => r.json()).catch(() => [{ id: 'dentistry', name: 'Dentistry', people: 'Dentists', status: 'open' }]);
   const proGrid = $('#proGrid'), proFilter = $('#proFilter');
   const nameOf = (inds, id) => (inds.find((i) => i.id === id) || { name: id.charAt(0).toUpperCase() + id.slice(1) }).name;
-  const emojiOf = (inds, id) => (inds.find((i) => i.id === id) || {}).emoji || '';
-  // small profession tag ("🦷 Dentistry"); the emoji is decoration, the name is what's read out
-  const indTag = (inds, id) => `<span class="ind-tag">${emojiOf(inds, id) ? `<span aria-hidden="true">${emojiOf(inds, id)}</span> ` : ''}${esc(nameOf(inds, id))}</span>`;
+  // line icons for professions (industries.json "icon"), drawn in currentColor so they take the text colour.
+  // tooth: Tabler Icons "dental" (MIT)
+  const ICONS = {
+    tooth: '<path d="M12 5.5c-1.07-.59-2.58-1.5-4-1.5-2.1 0-4 1.25-4 5 0 4.9 1.06 8.41 2.67 10.54.57.76 1.97.52 2.57-.24.4-.5.82-1.44 1.26-2.8.29-.77.89-1.5 1.5-1.5.6 0 1.21.74 1.5 1.5.44 1.36.86 2.3 1.26 2.8.6.76 2 .99 2.57.24C18.94 17.41 20 13.9 20 9c0-3.74-1.91-5-4-5-1.42 0-2.92.91-4 1.5z"/><path d="M12 5.5l3 1.5"/>',
+  };
+  const iconOf = (inds, id) => {
+    const k = (inds.find((i) => i.id === id) || {}).icon;
+    return ICONS[k] ? `<svg class="ind-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>` : '';
+  };
+  // small profession tag (tooth icon + "Dentistry"); the icon is decoration, the name is what's read out
+  const indTag = (inds, id) => `<span class="ind-tag">${iconOf(inds, id)}${esc(nameOf(inds, id))}</span>`;
   const peopleReady = fetch('/instructors.json').then((r) => r.json()).catch(() => []);
   const personOf = (people, name) => people.find((p) => slugify(p.name) === slugify(name));
 
@@ -627,7 +635,7 @@
         return `
         <section class="inst-group" aria-labelledby="ig-${esc(id)}">
           <div class="inst-group-head">
-            <h2 id="ig-${esc(id)}">${ind.emoji ? `<span aria-hidden="true">${ind.emoji}</span>` : ''}${esc(nameOf(inds, id))}</h2>
+            <h2 id="ig-${esc(id)}">${iconOf(inds, id)}${esc(nameOf(inds, id))}</h2>
             <a href="${esc(ind.page || `/trips?for=${encodeURIComponent(id)}`)}">${esc(ind.people || nameOf(inds, id))}: see trips →</a>
           </div>
           ${people.filter((p) => industryOf(p) === id).map(card).join('')}
@@ -669,7 +677,7 @@
           ${facts.length ? `<dl class="holecard">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
         </div>
         <div class="ticket">
-          <a class="ticket-ind" href="/trips?for=${encodeURIComponent(industryOf(t))}">${emojiOf(inds, industryOf(t)) ? `<span aria-hidden="true">${emojiOf(inds, industryOf(t))}</span> ` : ''}${esc(nameOf(inds, industryOf(t)))}</a>
+          <a class="ticket-ind" href="/trips?for=${encodeURIComponent(industryOf(t))}">${iconOf(inds, industryOf(t))}${esc(nameOf(inds, industryOf(t)))}</a>
           <p class="ticket-dates">${esc(dates(t.startDate, t.endDate))}</p>
           <dl class="ticket-rows">
             <div><dt>Course</dt><dd>${esc(t.courseTitle)}<small>${t.instructor ? `<a href="/instructors#${slugify(t.instructor)}">${esc(t.instructor)}</a>` : ''}</small></dd></div>
@@ -762,6 +770,44 @@
   }
 
   /* ---------- "email me" forms: new dates, new professions, or a spot opening on a full trip ---------- */
+  // licensed fields that require continuing education: fills every <select data-professions>, with "Other" last.
+  // data-professions="new" leaves out the professions already booking (for "Looking for your profession?")
+  const PROFESSIONS = ['Dentistry', 'Dental hygiene', 'Medicine (physicians)', 'Physician assistants', 'Nursing', 'Pharmacy', 'Physical therapy',
+    'Occupational therapy', 'Optometry', 'Chiropractic', 'Veterinary medicine', 'Psychology and counseling', 'Social work', 'Law',
+    'Accounting (CPA)', 'Financial planning', 'Insurance', 'Real estate', 'Engineering', 'Architecture'];
+  industriesReady.then((inds) => {
+    const open = inds.filter((i) => i.status === 'open').map((i) => i.name);
+    $$('select[data-professions]').forEach((sel) => {
+      const list = sel.dataset.professions === 'new' ? PROFESSIONS.filter((p) => !open.includes(p)) : PROFESSIONS;
+      sel.insertAdjacentHTML('beforeend', list.map((p) => `<option>${esc(p)}</option>`).join('') + '<option value="Other">Other</option>');
+      // "Other" asks which one
+      const other = sel.form && $('[data-other]', sel.form);
+      if (other) sel.addEventListener('change', () => { other.hidden = sel.value !== 'Other'; if (!other.hidden) $('input', other).focus(); });
+    });
+  });
+  const professionOf = (form) => (form.profession ? (form.profession.value === 'Other' ? form.otherProfession.value.trim() || 'Other' : form.profession.value) : '');
+
+  // instructor application (/instructors#teach)
+  const applyForm = $('#applyForm');
+  if (applyForm) {
+    const R = window.CE.form.rules;
+    window.CE.form.handle(applyForm, {
+      rules: {
+        name: R.required('Enter your name.'), email: [R.required('Enter your email.'), R.email()],
+        profession: R.required('Choose your profession.'), bio: R.required('Add a short bio.'), courseTitle: R.required('Name the course you\'d teach.'),
+      },
+      label: 'Sending…',
+      submit: async () => {
+        const body = Object.fromEntries(new FormData(applyForm));
+        body.profession = professionOf(applyForm); delete body.otherProfession;
+        const r = await fetch('/api/instructor-apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || 'That didn\'t send. Please try again, or email support@ce-tee.com.');
+      },
+      done: () => { applyForm.hidden = true; const done = $('#applyDone'); done.hidden = false; done.focus(); },
+    });
+  }
+
   function wireWaitlists(root = document) {
     $$('form[data-waitlist]', root).forEach((form) => {
       if (form._wl) return; form._wl = true;
@@ -772,7 +818,7 @@
         label: 'Saving…',
         submit: async () => {
           const r = await fetch('/api/waitlist', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: form.email.value.trim(), profession: form.dataset.for || FOR || '', tripId: form.dataset.trip || '' }) });
+            body: JSON.stringify({ email: form.email.value.trim(), profession: professionOf(form) || form.dataset.for || FOR || '', tripId: form.dataset.trip || '' }) });
           const d = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(d.error || 'That didn\'t save. Please try again.');
         },

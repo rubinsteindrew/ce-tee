@@ -60,6 +60,7 @@ const FILES = {
   analytics: path.join(DATA, 'analytics.json'), // page views / unique visitors per day (no cookies, no IPs stored)
   activity: path.join(DATA, 'activity.json'),   // what happened on the site, newest first (for the admin desk)
   waitlist: path.join(DATA, 'waitlist.json'),   // "tell me about the next trip" sign-ups: { email, profession, tripId, at }
+  applications: path.join(DATA, 'applications.json'),   // "teach with us" instructor applications from /instructors
 };
 // photos and logos uploaded from the admin desk live beside the data (on Render, the persistent disk),
 // so a redeploy of the code never wipes them. Served at /uploads/<file>.
@@ -324,7 +325,7 @@ const outbox = [];
 const isLocal = (req) => !req.headers['x-forwarded-for'] && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 // ---- branded email --------------------------------------------------------------
 // Email clients ignore most modern CSS, so this is table layout with inline styles and hex colors
-// (Navy #162644, Cloud Gray #B5CEE6 and tints, Alpenglow #F57E6F for the button only). Images must be
+// (Navy #162540, Cloud Gray #A1B6BF and tints, Sky #A1B6BF for the button only). Images must be
 // absolute URLs on the public site.
 const EMAIL_ASSETS = SITE_URL || 'https://ce-tee.com';
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -335,32 +336,32 @@ function brandedEmail({ preheader, heading, greeting, paras = [], button, stars,
   // Email apps drop SVG and flexbox, so each star is a fixed 46px table cell centred with align/valign, holding a
   // block link whose line-height equals the cell height; one font (Arial) keeps the glyph's baseline the same everywhere.
   const starRow = stars ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 8px;"><tr>${[1, 2, 3, 4, 5].map((n) => `<td style="padding:0 6px 0 0;">
-<table role="presentation" cellpadding="0" cellspacing="0" width="48" style="width:48px;border-collapse:separate;"><tr><td width="46" height="46" align="center" valign="middle" bgcolor="#eef3f9" style="width:46px;height:46px;padding:0;text-align:center;vertical-align:middle;border:1px solid #F57E6F;border-radius:8px;background:#eef3f9;">
-<a href="${escHtml(stars(n))}" title="${n} out of 5" style="display:block;width:46px;height:46px;line-height:46px;mso-line-height-rule:exactly;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:28px;color:#F57E6F;text-decoration:none;">&#9733;</a>
+<table role="presentation" cellpadding="0" cellspacing="0" width="48" style="width:48px;border-collapse:separate;"><tr><td width="46" height="46" align="center" valign="middle" bgcolor="#edf4f6" style="width:46px;height:46px;padding:0;text-align:center;vertical-align:middle;border:1px solid #A1B6BF;border-radius:8px;background:#edf4f6;">
+<a href="${escHtml(stars(n))}" title="${n} out of 5" style="display:block;width:46px;height:46px;line-height:46px;mso-line-height-rule:exactly;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:28px;color:#A1B6BF;text-decoration:none;">&#9733;</a>
 </td></tr></table>
-<div style="${"font-family:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;"}font-size:13px;line-height:1.6;color:#46597a;text-align:center;">${n}</div></td>`).join('')}</tr></table>
-<p style="margin:0 0 16px;font-family:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;color:#46597a;">1 = poor, 5 = excellent. Tap a star; you can add a comment on the next page.</p>` : '';
+<div style="${"font-family:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;"}font-size:13px;line-height:1.6;color:#425c6b;text-align:center;">${n}</div></td>`).join('')}</tr></table>
+<p style="margin:0 0 16px;font-family:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;color:#425c6b;">1 = poor, 5 = excellent. Tap a star; you can add a comment on the next page.</p>` : '';
   // IBM Plex Sans where the email app loads web fonts (Apple Mail, iOS), clean system sans elsewhere (Gmail, Outlook).
   // The logo + wordmark is one image (public/img/email-header.png) so it looks the same everywhere.
   const font = "font-family:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;";
   const head = "font-family:'Big Shoulders Display','Arial Narrow',Arial,sans-serif;";   // only for the header's alt text
-  const p = (s) => `<p style="margin:0 0 16px;${font}font-size:16px;line-height:1.55;color:#162644;">${escHtml(s)}</p>`;
+  const p = (s) => `<p style="margin:0 0 16px;${font}font-size:16px;line-height:1.55;color:#162540;">${escHtml(s)}</p>`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&amp;display=swap" rel="stylesheet"><title>${escHtml(heading)}</title></head>
-<body style="margin:0;padding:0;background:#eef3f9;">
+<body style="margin:0;padding:0;background:#edf4f6;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escHtml(preheader || '')}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef3f9;"><tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#edf4f6;"><tr><td align="center" style="padding:32px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
 <tr><td style="padding:0 4px 18px;"><a href="${EMAIL_ASSETS}" style="text-decoration:none;">
-<img src="${EMAIL_ASSETS}/img/email-header.png" width="150" height="48" alt="CE &amp; Tee" style="display:block;border:0;width:150px;height:48px;${head}font-size:24px;font-weight:800;color:#162644;"></a></td></tr>
-<tr><td style="background:#ffffff;border:1px solid #c5d5e6;border-radius:8px;padding:32px 28px;">
-<h1 style="margin:0 0 16px;${font}font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-.01em;color:#162644;">${escHtml(heading)}</h1>
+<img src="${EMAIL_ASSETS}/img/email-header.png" width="150" height="48" alt="CE &amp; Tee" style="display:block;border:0;width:150px;height:48px;${head}font-size:24px;font-weight:800;color:#162540;"></a></td></tr>
+<tr><td style="background:#ffffff;border:1px solid #c5d6dd;border-radius:8px;padding:32px 28px;">
+<h1 style="margin:0 0 16px;${font}font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-.01em;color:#162540;">${escHtml(heading)}</h1>
 ${greeting ? p(greeting) : ''}${paras.map(p).join('')}${starRow}
-${button ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px;"><tr><td style="background:#F57E6F;border-radius:8px;">
-<a href="${escHtml(button.url)}" style="display:inline-block;padding:14px 24px;${font}font-size:16px;font-weight:700;color:#162644;text-decoration:none;border-radius:8px;">${escHtml(button.label)}</a></td></tr></table>
-<p style="margin:0 0 16px;${font}font-size:14px;line-height:1.5;color:#46597a;">Button not working? Paste this into your browser:<br><a href="${escHtml(button.url)}" style="color:#b13a2c;word-break:break-all;">${escHtml(button.url)}</a></p>` : ''}
-${note ? `<p style="margin:0;${font}font-size:14px;line-height:1.5;color:#46597a;">${escHtml(note)}</p>` : ''}
+${button ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px;"><tr><td style="background:#A1B6BF;border-radius:8px;">
+<a href="${escHtml(button.url)}" style="display:inline-block;padding:14px 24px;${font}font-size:16px;font-weight:700;color:#162540;text-decoration:none;border-radius:8px;">${escHtml(button.label)}</a></td></tr></table>
+<p style="margin:0 0 16px;${font}font-size:14px;line-height:1.5;color:#425c6b;">Button not working? Paste this into your browser:<br><a href="${escHtml(button.url)}" style="color:#164040;word-break:break-all;">${escHtml(button.url)}</a></p>` : ''}
+${note ? `<p style="margin:0;${font}font-size:14px;line-height:1.5;color:#425c6b;">${escHtml(note)}</p>` : ''}
 </td></tr>
-<tr><td style="padding:18px 4px 0;${font}font-size:13px;line-height:1.5;color:#46597a;">CE &amp; Tee · Golf by day. CE by night.<br><a href="${EMAIL_ASSETS}" style="color:#46597a;">${escHtml(EMAIL_ASSETS.replace(/^https?:\/\//, ''))}</a></td></tr>
+<tr><td style="padding:18px 4px 0;${font}font-size:13px;line-height:1.5;color:#425c6b;">CE &amp; Tee · Golf by day. CE by night.<br><a href="${EMAIL_ASSETS}" style="color:#425c6b;">${escHtml(EMAIL_ASSETS.replace(/^https?:\/\//, ''))}</a></td></tr>
 </table></td></tr></table></body></html>`;
   return { text, html };
 }
@@ -776,6 +777,41 @@ async function api(req, res, url) {
     return send(res, 201, { ok: true });
   }
 
+  // ---- "Teach with us": instructor applications from /instructors ----
+  if (route === 'POST /api/instructor-apply') {
+    if (limited(req, 'apply', 5)) return send(res, 429, { error: 'Too many attempts. Try again in a few minutes.' });
+    const b = await jsonBody(req) || {};
+    const str = (k, max = 200) => String(b[k] || '').trim().slice(0, max);
+    const a = {
+      id: crypto.randomUUID(), at: new Date().toISOString(),
+      name: str('name', 120), credentials: str('credentials', 80), email: normEmail(b.email), phone: str('phone', 40),
+      profession: str('profession', 80), location: str('location', 120), title: str('title', 200), specialties: str('specialties', 200),
+      bio: str('bio', 4000), experience: str('experience', 3000), courseTitle: str('courseTitle', 200), courseSummary: str('courseSummary', 3000),
+      hours: str('hours', 20), provider: str('provider', 80), links: str('links', 500), availability: str('availability', 500), notes: str('notes', 2000),
+    };
+    const missing = [['name', 'your name'], ['profession', 'your profession'], ['bio', 'a short bio'], ['courseTitle', 'a course idea']].filter(([k]) => !a[k]).map(([, l]) => l);
+    if (!validEmail(a.email)) return send(res, 400, { error: 'Please enter a valid email.' });
+    if (missing.length) return send(res, 400, { error: `Please add ${missing.join(', ')}.` });
+    const all = read('applications');
+    if (all.some((x) => x.email === a.email && x.courseTitle === a.courseTitle)) return send(res, 200, { ok: true });   // a double submit
+    all.push(a); write('applications', all);
+    logEvent('instructor_application', { name: a.name, email: a.email, detail: `${a.profession}: ${a.courseTitle}` });
+    // the team gets every field; the applicant gets a short receipt
+    const lines = [
+      ['Name', [a.name, a.credentials].filter(Boolean).join(', ')], ['Email', a.email], ['Phone', a.phone], ['Profession', a.profession],
+      ['Location', a.location], ['Current role', a.title], ['Specialties', a.specialties], ['Proposed course', a.courseTitle],
+      ['Course summary', a.courseSummary], ['CE hours', a.hours], ['CE provider', a.provider], ['Teaching experience', a.experience],
+      ['Bio', a.bio], ['Links / CV', a.links], ['Availability', a.availability], ['Anything else', a.notes],
+    ].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n\n');
+    sendMail('support@ce-tee.com', `Instructor application: ${a.name} (${a.profession})`, `A new instructor application came in from ce-tee.com/instructors.\n\n${lines}\n\nAll applications are in the admin under Applications.`).catch(() => {});
+    sendMail(a.email, 'We got your application to teach with CE & Tee', brandedEmail({
+      preheader: 'Thanks for applying to teach. We read every application.',
+      heading: 'Application received', greeting: `Hi ${a.name.replace(/^dr\.?\s+/i, 'Dr. ').split(' ').slice(0, 2).join(' ')},`,
+      paras: [`Thanks for applying to teach with CE & Tee. We read every application, and we'll be in touch about "${a.courseTitle}" once we've looked it over.`, 'In the meantime, if you have questions or want to send anything else, just reply to this email or write to support@ce-tee.com.'],
+    })).catch(() => {});
+    return send(res, 201, { ok: true });
+  }
+
   if (route === 'GET /api/trips') {
     const holds = activeHolds();
     const invite = url.searchParams.get('invite') || '';
@@ -1148,10 +1184,11 @@ async function api(req, res, url) {
       const reservations = read('reservations').map((r) => { const l = ledger(r, trips); return { ...r, status: r.status || (r.demo ? 'demo' : 'paid'), total: l.total, paid: l.paid, balance: l.balance, paidInFull: l.paidInFull, payments: paymentsOf(r) }; });
       const feedback = read('feedback').sort((a, b) => b.at.localeCompare(a.at));
       const waitlist = read('waitlist').sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      const applications = read('applications').sort((a, b) => String(b.at).localeCompare(String(a.at)));
       flushStats();
       const since = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
       const days = Object.fromEntries(Object.entries(analytics.days).filter(([k]) => k >= since));
-      return send(res, 200, { trips, reservations, feedback, waitlist, analytics: { days }, activity: activity.slice(0, 1000), users, images, logos, holds: activeHolds(), adminDomain: ADMIN_DOMAIN, payments: STRIPE_SECRET_KEY ? 'live' : 'demo', paymentsMode: STRIPE_MODE });
+      return send(res, 200, { trips, reservations, feedback, waitlist, applications, analytics: { days }, activity: activity.slice(0, 1000), users, images, logos, holds: activeHolds(), adminDomain: ADMIN_DOMAIN, payments: STRIPE_SECRET_KEY ? 'live' : 'demo', paymentsMode: STRIPE_MODE });
     }
     // upload a course photo or club logo: the raw file is the request body, ?kind=photo|logo
     if (route === 'POST /api/admin/upload') {
@@ -1187,6 +1224,14 @@ async function api(req, res, url) {
       }
       write('feedback', read('feedback').filter((f) => f.reservationId !== r.id));   // its rating goes with it
       logEvent('booking_deleted', { name: me.name, email: me.email, tripId: r.tripId, tripName: r.tripName, detail: `${r.name || r.email || 'guest'}, ${r.status || 'paid'}` });
+      return send(res, 200, { ok: true });
+    }
+    const da = route.match(/^DELETE \/api\/admin\/applications\/([\w-]{8,64})$/);
+    if (da) {
+      const all = read('applications'), a = all.find((x) => x.id === da[1]);
+      if (!a) return send(res, 404, { error: 'Application not found.' });
+      write('applications', all.filter((x) => x !== a));
+      logEvent('application_deleted', { name: me.name, email: me.email, detail: `${a.name}, ${a.profession}` });
       return send(res, 200, { ok: true });
     }
     const df = route.match(/^DELETE \/api\/admin\/feedback\/([\w-]{8,64})$/);
@@ -1239,11 +1284,11 @@ function devOutbox(res) {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' });
   res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Local outbox — CE &amp; Tee</title><style>
-html{background:#eef3f9;color:#162644;color-scheme:light;font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif}
-body{max-width:46rem;margin:0 auto;padding:40px 20px}h1{margin:0 0 4px}p.note{margin:0 0 28px;color:#46597a}
-article{background:#f9fbfe;border:1px solid #c5d5e6;border-radius:8px;padding:18px 20px;margin-bottom:14px}
-h2{font-size:18px;margin:0 0 10px}.meta{margin:0 0 4px;font-size:14px;color:#46597a}pre{white-space:pre-wrap;font:inherit;margin:0}
-a{color:#b13a2c;word-break:break-all}a:focus-visible{outline:2px solid #F57E6F;outline-offset:2px}</style></head><body>
+html{background:#edf4f6;color:#162540;color-scheme:light;font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+body{max-width:46rem;margin:0 auto;padding:40px 20px}h1{margin:0 0 4px}p.note{margin:0 0 28px;color:#425c6b}
+article{background:#f8fbfd;border:1px solid #c5d6dd;border-radius:8px;padding:18px 20px;margin-bottom:14px}
+h2{font-size:18px;margin:0 0 10px}.meta{margin:0 0 4px;font-size:14px;color:#425c6b}pre{white-space:pre-wrap;font:inherit;margin:0}
+a{color:#164040;word-break:break-all}a:focus-visible{outline:2px solid #A1B6BF;outline-offset:2px}</style></head><body>
 <h1>Local outbox</h1><p class="note">Emails the site would have sent. This page only exists on your computer while email (Resend) isn't set up. Newest first; refresh after signing up or resetting a password.</p>
 ${items || '<p>No emails yet. Sign up or ask for a password reset, then refresh.</p>'}</body></html>`);
 }

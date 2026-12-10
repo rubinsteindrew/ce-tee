@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>html{background:#eef3f9;color:#162644;color-scheme:light}</style>
+<style>html{background:#edf4f6;color:#162540;color-scheme:light}</style>
 <script>try{if(/[?&]motion=calm/.test(location.search)||localStorage.getItem('ce-motion')==='calm')document.documentElement.classList.add('calm')}catch(e){}</script>
 <title>Instructors — CE &amp; Tee</title>
 <meta name="description" content="Meet the instructors who teach the CE &amp; Tee continuing education courses, by industry.">
@@ -13,7 +13,7 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<meta name="theme-color" content="#eef3f9">
+<meta name="theme-color" content="#edf4f6">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="CE &amp; Tee">
 <meta property="og:title" content="Instructors — CE &amp; Tee">
@@ -54,6 +54,57 @@
 
   <nav class="pro-filter pro-filter-pad" id="proFilter" aria-label="Filter by profession" hidden></nav>
   <section class="inst-list" id="instList" aria-busy="true"><span class="sr-only">Loading</span></section>
+
+  <!-- "Teach with us": instructor applications go to POST /api/instructor-apply (saved for the admin, emailed to support) -->
+  <section class="apply" id="teach" aria-labelledby="teachH">
+    <div class="apply-head">
+      <p class="kicker">Teach with us</p>
+      <h2 class="h2" id="teachH">Teach a course <span class="script">on the road.</span></h2>
+      <p class="lede">We're looking for practicing professionals who teach well, in dentistry and in every field that requires continuing education. Tell us about you and the course you'd teach. We read every application and get back to everyone who applies.</p>
+    </div>
+    <form class="apply-form" id="applyForm" novalidate>
+      <fieldset>
+        <legend>About you</legend>
+        <div class="apply-grid">
+          <label class="field">Full name<input name="name" autocomplete="name" autocapitalize="words" maxlength="120" required></label>
+          <label class="field">Credentials <small>(optional, e.g. DMD, MS)</small><input name="credentials" maxlength="80"></label>
+          <label class="field">Email<input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="200" required></label>
+          <label class="field">Phone <small>(optional)</small><input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="40"></label>
+          <label class="field">Profession<select name="profession" data-professions required><option value="">Choose your field</option></select></label>
+          <label class="field" data-other hidden>Which profession?<input name="otherProfession" maxlength="80"></label>
+          <label class="field">Where you practice <small>(city, state)</small><input name="location" autocomplete="address-level2" maxlength="120"></label>
+          <label class="field">Current role <small>(title and practice or firm)</small><input name="title" maxlength="200"></label>
+          <label class="field apply-wide">Specialties <small>(optional)</small><input name="specialties" maxlength="200" placeholder="e.g. Periodontics and implant surgery"></label>
+          <label class="field apply-wide">Short bio <small>a few sentences, the way you'd want it on this page</small><textarea name="bio" rows="5" maxlength="4000" required></textarea></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>The course you'd teach</legend>
+        <div class="apply-grid">
+          <label class="field apply-wide">Course title<input name="courseTitle" maxlength="200" required placeholder="What would the course be called?"></label>
+          <label class="field apply-wide">What it covers <small>(optional)</small><textarea name="courseSummary" rows="4" maxlength="3000" placeholder="Topics, who it's for, what people leave able to do"></textarea></label>
+          <label class="field">CE hours <small>(optional)</small><select name="hours"><option value="">Not sure yet</option><option>2–4 hours</option><option>4–6 hours</option><option>6–8 hours</option><option>8+ hours</option></select></label>
+          <label class="field">CE approval <small>(optional)</small><select name="provider"><option value="">Not sure</option><option>I teach through an approved provider</option><option>I'd need CE &amp; Tee to arrange approval</option></select></label>
+          <label class="field apply-wide">Teaching experience <small>(optional)</small><textarea name="experience" rows="4" maxlength="3000" placeholder="Where you've taught or lectured, and to whom"></textarea></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Anything else</legend>
+        <div class="apply-grid">
+          <label class="field apply-wide">CV, website or LinkedIn <small>(optional, links)</small><input name="links" maxlength="500" inputmode="url" placeholder="https://"></label>
+          <label class="field">When you could teach <small>(optional)</small><input name="availability" maxlength="500" placeholder="e.g. spring or fall weekends"></label>
+          <label class="field">Anything else <small>(optional)</small><input name="notes" maxlength="2000"></label>
+        </div>
+      </fieldset>
+      <button class="btn btn-flag" type="submit"><span>Send application</span></button>
+      <p class="form-err" role="alert"></p>
+    </form>
+    <div class="apply-done" id="applyDone" hidden tabindex="-1">
+      <p class="kicker">Application sent</p>
+      <p class="apply-done-h">Thanks. We'll be in touch.</p>
+      <p>We've emailed you a copy. Questions in the meantime: <a href="mailto:support@ce-tee.com">support@ce-tee.com</a>.</p>
+    </div>
+  </section>
 
   <section class="next-band">
     <a class="next-link" href="/trips">

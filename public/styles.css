@@ -5,31 +5,31 @@
    caps) and textbooks (Caslon), with yardage-book pencil for the asides. */
 
 :root {
-  /* Palette, all in OKLCH. Brand: Cloud Gray #B5CEE6 = oklch(84.1% .043 247), Navy #162644 = oklch(27.2% .060 262),
-     Alpenglow #F57E6F = oklch(72.5% .149 29). Cloud and navy carry ~90% of the surface; every neutral below is one of
-     those two with only lightness/chroma changed (hue stays 247-263). Alpenglow is the ~10% accent (primary buttons,
-     highlights, active states, focus rings). Pink on light is only 2.3:1, so --flag is never text on a light
-     background: there it is a fill with navy text, and pink-ish text uses --flag-dk (same hue, lower L).
-     WCAG contrast: ink/paper 13.5:1, ink/cloud 9.3:1, ink/card 14.5:1, moss/paper 6.3:1 (5.6 on paper-2),
-     flag-dk/paper 5.4:1 (4.8 on paper-2), paper/night 15.4:1, haze/night 8.0:1, sun/night 10.6:1,
-     flag/night 6.6:1 (5.8 on ink), ink on a flag fill 5.8:1, rule-2/paper 3.5:1 (input borders). */
-  --paper: oklch(96.2% .010 253);      /* #eef3f9 page background: cloud gray lifted to L 96 */
-  --paper-2: oklch(92.3% .019 248);    /* #dce7f2 secondary light surface: tabs, meters, notes */
-  --card: oklch(98.7% .005 258);       /* #f9fbfe raised light surface: panels, inputs, cards */
-  --cloud: oklch(84.1% .043 247);      /* #b5cee6 Cloud Gray */
-  --ink: oklch(27.2% .060 262);        /* #162644 Navy: text on light, dark surfaces */
-  --pine: oklch(31.7% .071 262);       /* #1d3156 navy a half-step lighter, for cards on night */
-  --moss: oklch(46.2% .059 261);       /* #46597a secondary text on light (navy at L 46) */
-  --rule: oklch(86.6% .029 250);       /* #c5d5e6 hairlines and dividers on light */
-  --rule-2: oklch(60.3% .057 255);     /* #6a83a3 UI borders that must read (inputs), 3.5:1 on paper */
-  --flag: oklch(72.5% .149 29);        /* #f57e6f Alpenglow: accent fill, and text on navy */
-  --flag-dk: oklch(51.9% .157 30);     /* #b13a2c darkened alpenglow: pink-ish text and errors on light */
-  --flag-tint: oklch(72.5% .149 29 / .12);  /* error/notice wash */
-  --sun: oklch(84.1% .043 247);        /* #b5cee6 accent on night surfaces: cloud gray */
-  --night: oklch(22.5% .050 263);      /* #0f1b33 deeper navy for night sections */
-  --night-2: oklch(29.3% .065 263);    /* #1a2b4c */
-  --night-rule: oklch(36.6% .067 262); /* #2b3e62 hairlines on night */
-  --haze: oklch(75.9% .045 253);       /* #9db3cd secondary text on night, 8.0:1 */
+  /* Palette (the owner's four): Navy #162540, Slate #163340, Deep Teal #164040, Gray-Blue #A1B6BF.
+     Navy is text and the dark ground; slate lifts cards off it; teal is accent text on light; gray-blue is the
+     accent fill (navy text on it) and accent text on dark. Light neutrals are gray-blue lifted, hue 225.
+     WCAG: navy/paper 13.7:1, moss/paper 6.3:1 (5.7 on paper-2), teal/paper 10.2:1, navy on a gray-blue fill 7.3:1,
+     gray-blue/navy 7.3:1, gray-blue/slate 6.3:1, haze/navy 8.1:1, rule-2/paper 3.5:1 (input borders).
+     Gray-blue on paper is only 1.9:1, so it is never text on light: there accent text is teal. */
+  --paper: oklch(96.2% .008 225);      /* #edf4f6 page background */
+  --paper-2: oklch(92.5% .014 225);    /* #dde8ed secondary light surface: tabs, meters, notes */
+  --card: oklch(98.7% .004 225);       /* #f8fbfd raised light surface: panels, inputs, cards */
+  --cloud: oklch(76.3% .027 225);      /* #a1b6bf Gray-Blue */
+  --ink: oklch(26.6% .055 261);        /* #162540 Navy: text on light, dark surfaces */
+  --pine: oklch(30.5% .042 229);       /* #163340 Slate: cards on navy */
+  --moss: oklch(46% .04 235);          /* #425c6b secondary text on light */
+  --rule: oklch(86.5% .02 225);        /* #c5d6dd hairlines and dividers on light */
+  --rule-2: oklch(60% .035 225);       /* #6a8590 UI borders that must read (inputs), 3.5:1 on paper */
+  --flag: oklch(76.3% .027 225);       /* #a1b6bf Gray-Blue: accent fill (navy text on it), accent text on dark */
+  --flag-dk: oklch(34.2% .046 195);    /* #164040 Deep Teal: accent text on light */
+  --err: oklch(51.9% .157 30);         /* #b13a2c errors, warnings and delete: red, never the accent */
+  --flag-tint: oklch(76.3% .027 225 / .22);  /* accent wash */
+  --err-tint: oklch(72.5% .149 29 / .12);   /* error wash */
+  --sun: oklch(76.3% .027 225);        /* #a1b6bf accent on night surfaces */
+  --night: oklch(26.6% .055 261);      /* #162540 Navy: night sections */
+  --night-2: oklch(30.5% .042 229);    /* #163340 Slate */
+  --night-rule: oklch(39% .045 225);   /* #294a57 hairlines on night */
+  --haze: oklch(80% .02 225);          /* #aec0c7 secondary text on night */
   --shade: oklch(22.5% .050 263);      /* #0f1b33 photo scrims (used with alpha) */
   /* grain: SVG fractal noise at low alpha, layered over navy gradients on large dark surfaces */
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .93 0 0 0 0 .95 0 0 0 0 .98 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -243,7 +243,7 @@ body[data-page="home"] .nav:not(.solid) .mark i, body.night .nav .mark i, .nav.d
   --dk: clamp(0, (var(--night) - .568) * 1000, 1);
   --day-fg: color-mix(in srgb, oklch(96.2% 0.010 252.8) calc(var(--dk) * 100%), oklch(27.2% 0.060 262.0));
   --day-sub: color-mix(in srgb, oklch(75.9% 0.045 252.7) calc(var(--dk) * 100%), oklch(46.2% 0.059 261.2));
-  --day-hot: color-mix(in srgb, oklch(72.5% 0.149 28.7) calc(var(--dk) * 100%), oklch(51.9% 0.157 30.0));
+  --day-hot: color-mix(in srgb, oklch(76.3% .027 225) calc(var(--dk) * 100%), oklch(34.2% .046 195));
   background: color-mix(in oklab, oklch(22.5% 0.050 262.9) calc(var(--night) * 100%), oklch(96.2% 0.010 252.8)); color: var(--day-fg);
   padding: 82px var(--gut) clamp(18px, 3.5vh, 40px); }
 .day-stick > * { --fg: var(--day-fg); --sub: var(--day-sub); --hot: var(--day-hot); }
@@ -458,11 +458,11 @@ body[data-page="home"] .nav:not(.solid) .mark i, body.night .nav .mark i, .nav.d
 .reserve label { display: block; font: 700 13px/1 var(--label); letter-spacing: 0; text-transform: none; margin-bottom: 16px; }
 .reserve input, .reserve select { display: block; width: 100%; min-height: 48px; margin-top: 8px; padding: 14px 16px; background: var(--card); color: var(--ink); border: 1.5px solid var(--rule-2); border-radius: 10px; font: 400 16px/1.2 var(--label);
   transition: border-color var(--fast) var(--ease-out), box-shadow var(--fast) var(--ease-out); }
-.reserve input:focus, .reserve select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px oklch(72.5% 0.149 28.7 / 0.35); }
+.reserve input:focus, .reserve select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px oklch(34.2% .046 195 / .35); }
 .reserve-total { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 0; margin: 4px 0 14px; border-block: 2px solid var(--ink); font: 700 13px/1 var(--label); letter-spacing: 0; text-transform: none; }
 .reserve-total strong { font: 800 2.6rem/.85 var(--head); font-stretch: 62%; letter-spacing: 0; color: var(--ink); }
-.reserve-error { color: var(--flag-dk); font-size: 14px; margin: 10px 0 0; }   /* below the button, so the button never moves when an error appears */
-.reserve-error:not(:empty) { padding: 10px 12px; border-radius: 10px; background: oklch(72.5% 0.149 28.7 / 0.12); border-left: 3px solid var(--flag-dk); }
+.reserve-error { color: var(--err); font-size: 14px; margin: 10px 0 0; }   /* below the button, so the button never moves when an error appears */
+.reserve-error:not(:empty) { padding: 10px 12px; border-radius: 10px; background: oklch(72.5% 0.149 28.7 / 0.12); border-left: 3px solid var(--err); }
 .reserve-fine { color: var(--moss); font-size: 13px; margin-top: 12px; text-align: center; }
 
 /* ---------- narrower screens ---------- */
@@ -746,15 +746,15 @@ body.menu-open { overflow: hidden; }
 .field small { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--moss); font-size: 12.5px; }
 .field input, .field select, .field textarea { display: block; width: 100%; min-height: 48px; margin-top: 8px; padding: 14px 16px; background: var(--card); color: var(--ink); border: 1.5px solid var(--rule-2); border-radius: 10px; font: 400 16px/1.2 var(--label); letter-spacing: 0; text-transform: none;
   transition: border-color var(--fast) var(--ease-out), box-shadow var(--fast) var(--ease-out); }
-.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px oklch(72.5% 0.149 28.7 / 0.35); }
+.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px oklch(34.2% .046 195 / .35); }
 /* invalid fields (app.js / account.js add .is-invalid and a <small class="field-err"> after the control) */
 .field.is-invalid input, .field.is-invalid textarea, .field.is-invalid select,
-.field input[aria-invalid="true"], .field select[aria-invalid="true"], .field textarea[aria-invalid="true"] { border-color: var(--flag-dk); background: oklch(97.2% 0.011 24.3); }
-.field.is-invalid input:focus, .field.is-invalid textarea:focus, .field.is-invalid select:focus { border-color: var(--flag-dk); box-shadow: 0 0 0 3px oklch(51.9% 0.157 30.0 / 0.25); }
-.field .field-err, .field-err { display: block; margin-top: 7px; font: 500 14px/1.35 var(--body); letter-spacing: 0; text-transform: none; color: var(--flag-dk); }
+.field input[aria-invalid="true"], .field select[aria-invalid="true"], .field textarea[aria-invalid="true"] { border-color: var(--err); background: oklch(97.2% 0.011 24.3); }
+.field.is-invalid input:focus, .field.is-invalid textarea:focus, .field.is-invalid select:focus { border-color: var(--err); box-shadow: 0 0 0 3px oklch(51.9% 0.157 30.0 / 0.25); }
+.field .field-err, .field-err { display: block; margin-top: 7px; font: 500 14px/1.35 var(--body); letter-spacing: 0; text-transform: none; color: var(--err); }
 /* form-level error, matching the field errors (empty until there is a message) */
-.form-err { color: var(--flag-dk); font-size: 14px; min-height: 1.3em; margin: 4px 0 12px; }
-.form-err:not(:empty) { padding: 10px 12px; border-radius: 10px; background: oklch(72.5% 0.149 28.7 / 0.12); border-left: 3px solid var(--flag-dk); }
+.form-err { color: var(--err); font-size: 14px; min-height: 1.3em; margin: 4px 0 12px; }
+.form-err:not(:empty) { padding: 10px 12px; border-radius: 10px; background: oklch(72.5% 0.149 28.7 / 0.12); border-left: 3px solid var(--err); }
 .form-ok { color: var(--ink); font-size: 14px; margin: 4px 0 12px; }
 .form-ok:not(:empty) { padding: 10px 12px; border-radius: 10px; background: var(--paper-2); border-left: 3px solid var(--ink); }
 /* text-style buttons keep their small look; a transparent ::after grows the hit area to 44px */
@@ -1010,7 +1010,7 @@ body.night { background: var(--grain), var(--night); }
 .res .res-due b { display: inline; font: 600 1em/1 var(--body); text-transform: none; }
 .res-act { margin-top: 12px; }
 .res-act .btn { padding: 13px 20px; }
-.res-err { color: var(--flag-dk); font-size: 14px; margin-top: 8px; }
+.res-err { color: var(--err); font-size: 14px; margin-top: 8px; }
 .res-err:empty { display: none; }   /* below the button: nothing above it moves when it shows */
 .res-hist { margin-top: 10px; max-width: 30em; }
 .res-hist summary { cursor: pointer; display: flex; align-items: center; min-height: 44px; font: 600 14px/1 var(--body); color: var(--ink); }
@@ -1095,7 +1095,7 @@ body.night { background: var(--grain), var(--night); }
 .waitlist label { display: block; font-weight: 600; margin-bottom: 10px; }
 .waitlist-row { display: flex; gap: 8px; }
 .waitlist-row input { flex: 1; min-width: 0; min-height: 48px; padding: 0 14px; font: inherit; font-size: 16px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--card, var(--paper)); color: var(--ink); }
-.waitlist-row input[aria-invalid="true"] { border-color: var(--flag-dk); }
+.waitlist-row input[aria-invalid="true"] { border-color: var(--err); }
 .waitlist-row .btn { flex: none; }
 .waitlist-row { flex-wrap: wrap; }
 .waitlist .field-err { order: 3; flex-basis: 100%; margin-top: 2px; }   /* error under the row, so the button never moves sideways */
@@ -1196,3 +1196,32 @@ html.calm::view-transition-old(*), html.calm::view-transition-new(*), html.calm:
 .cal > button.btn-line { min-width: 268px; }
 .done .cal { margin-top: 34px; }
 .done .cal > .btn { margin-top: 0; }
+/* profession icon (tooth for dentistry): sits on the text baseline, sized to the label */
+.ind-icon { flex: none; width: 1.15em; height: 1.15em; }
+.ticket-ind { display: inline-flex; align-items: center; gap: 6px; }
+.inst-group-head h2 { display: inline-flex; align-items: center; gap: 12px; }
+.inst-group-head h2 .ind-icon { width: .8em; height: .8em; stroke-width: 1.6; }
+
+/* "Teach with us": the instructor application at the foot of /instructors */
+.apply { padding: clamp(70px, 11vw, 150px) var(--gut) clamp(60px, 9vw, 120px); border-top: 2px solid var(--ink); margin-top: clamp(60px, 9vw, 120px); }
+.apply-head { display: grid; grid-template-columns: 1.2fr .8fr; gap: 20px 60px; align-items: end; margin-bottom: clamp(36px, 5vw, 60px); }
+.apply-head .kicker { grid-column: 1 / -1; margin-bottom: 0; }
+.apply-head .lede { color: var(--moss); max-width: 30em; }
+.apply-form { max-width: 980px; }
+.apply-form fieldset { border: 0; padding: 0; margin: 0 0 34px; min-width: 0; }
+.apply-form legend { font: 800 1.9rem/1 var(--head); font-stretch: 62%; text-transform: uppercase; padding: 0 0 16px; }
+.apply-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; }
+.apply-wide { grid-column: 1 / -1; }
+.apply-form textarea { resize: vertical; min-height: 110px; font: 400 16px/1.5 var(--body); }
+.apply-form .form-err { margin-top: 14px; }
+.apply-done { max-width: 640px; padding: 34px 0; outline: none; }
+.apply-done-h { font: 800 clamp(2.4rem, 6vw, 4rem)/.9 var(--head); font-stretch: 62%; text-transform: uppercase; margin: 6px 0 16px; }
+@media (max-width: 760px) { .apply-head { grid-template-columns: 1fr; } .apply-grid { grid-template-columns: 1fr; } }
+/* industries: "Looking for your profession?" */
+.ask-pro { padding: clamp(60px, 9vw, 120px) var(--gut); display: grid; grid-template-columns: .9fr 1.1fr; gap: 30px 60px; align-items: start; }
+.ask-pro h2 { font: 800 clamp(2.6rem, 6vw, 5rem)/.86 var(--head); font-stretch: 62%; text-transform: uppercase; }
+.ask-pro p.ask-sub { color: var(--moss); margin-top: 16px; max-width: 28em; }
+.ask-pro form { max-width: 520px; }
+.ask-pro .waitlist-msg { margin-top: 10px; }
+@media (max-width: 760px) { .ask-pro { grid-template-columns: 1fr; } }
+.ask-pro .waitlist > label[for] { display: block; margin-bottom: 8px; font: 700 13px/1 var(--label); letter-spacing: 0; text-transform: none; color: var(--ink); }

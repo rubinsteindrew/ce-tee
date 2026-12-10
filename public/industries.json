@@ -2,7 +2,7 @@
   {
     "id": "dentistry",
     "name": "Dentistry",
-    "emoji": "🦷",
+    "icon": "tooth",
     "people": "Dentists",
     "status": "open",
     "page": "/dentists",

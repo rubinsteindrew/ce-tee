@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<style>html{background:#eef3f9;color:#162644;color-scheme:light}</style>
+<style>html{background:#edf4f6;color:#162540;color-scheme:light}</style>
 <script>
   // same motion rule as app.js (which this page doesn't load): reduced motion means calm, unless switched back on in the footer
   try { const m = localStorage.getItem('ce-motion'); if (m === 'calm' || (m !== 'full' && matchMedia('(prefers-reduced-motion: reduce)').matches)) document.documentElement.classList.add('calm'); } catch (e) {}
@@ -16,7 +16,7 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<meta name="theme-color" content="#eef3f9">
+<meta name="theme-color" content="#edf4f6">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="CE &amp; Tee">
 <meta property="og:title" content="Admin — CE &amp; Tee">
@@ -28,8 +28,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/styles.css">
 <style>
-  /* chart tokens. Two series slots, validated with the dataviz validator against the card surface (#f9fbfe):
-     s1 navy-blue oklch(48% .11 262) = #3a5c9b (6.6:1), s2 Alpenglow #f57e6f (2.5:1, so every chart that uses it
+  /* chart tokens. Two series slots, validated with the dataviz validator against the card surface (#f8fbfd):
+     s1 navy-blue oklch(48% .11 262) = #3a5c9b (6.6:1), s2 Alpenglow #a1b6bf (2.5:1, so every chart that uses it
      prints its figures and has a table view). Worst adjacent CVD ΔE 22.1, normal-vision ΔE 33.7. */
   :root { --s1: oklch(48% .11 262); --s2: var(--flag); --track: var(--paper-2); --grid: var(--paper-2); --axis: var(--rule); }
   body { font-size: 15px; min-height: 100vh; }
@@ -56,7 +56,7 @@
   .tag { font: 600 13px/1 var(--body); letter-spacing: 0; text-transform: none; padding: 7px 9px; border-radius: 6px; border: 1.5px solid currentColor; white-space: nowrap; display: inline-block; }
   .tag.published, .tag.full { color: var(--ink); background: var(--cloud); border-color: var(--cloud); }
   .tag.draft, .tag.preview, .tag.google { color: var(--moss); }
-  .tag.soldout { color: var(--flag-dk); }
+  .tag.soldout { color: var(--err); }
   .tag.archived, .tag.refunded, .tag.owed { color: var(--moss); background: var(--paper-2); border-color: var(--paper-2); }
   .tag.owed { color: var(--ink); }
   .tag.admin { color: var(--paper); background: var(--ink); border-color: var(--ink); }
@@ -128,9 +128,9 @@
   .due b { font-weight: 600; }
   .due-r { text-align: right; }
   .due-r .num { font-weight: 600; font-size: 15.5px; }
-  .due.late { background: var(--flag-tint); border-radius: 8px; border-top-color: transparent; box-shadow: inset 3px 0 var(--flag-dk); }
+  .due.late { background: var(--err-tint); border-radius: 8px; border-top-color: transparent; box-shadow: inset 3px 0 var(--flag-dk); }
   .due.late + .due { border-top-color: transparent; }
-  .late-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--flag-dk); font-weight: 600; }
+  .late-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--err); font-weight: 600; }
   .late-tag svg { width: 14px; height: 14px; flex: none; }
   .more-row { margin-top: 6px; }
 
@@ -226,16 +226,28 @@
   .avg { font: 600 15px/1 var(--label); font-variant-numeric: tabular-nums; }
   .avg-line { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .fb-comment { min-width: 16em; max-width: 46em; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
-  .owe-late { color: var(--flag-dk); font-weight: 600; }
+  .owe-late { color: var(--err); font-weight: 600; }
 
   /* ---------- row menu: grows from its trigger ---------- */
   .menu { position: fixed; z-index: 50; min-width: 220px; padding: 6px; border-radius: 10px; background: var(--card); box-shadow: 0 0 0 1px var(--rule), 0 14px 34px -14px oklch(22.5% .050 263 / .45);
     transform-origin: top right; transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out); }
   @starting-style { .menu { opacity: 0; transform: scale(.95); } }
   .menu button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 6px; background: none; color: var(--ink); text-align: left; font: 500 15px/1.2 var(--body); cursor: pointer; }
-  .menu button.danger { color: var(--flag-dk); }
-  .row-del { display: block; margin-top: 6px; padding: 2px 0; border: 0; background: none; color: var(--flag-dk); font: 500 12px/1.4 var(--head); text-decoration: underline; cursor: pointer; }
+  .menu button.danger { color: var(--err); }
+  .row-del { display: block; margin-top: 6px; padding: 2px 0; border: 0; background: none; color: var(--err); font: 500 12px/1.4 var(--head); text-decoration: underline; cursor: pointer; }
   .row-del:disabled { opacity: .5; cursor: default; }
+  .app-card { border: 1px solid var(--rule); border-radius: 10px; background: var(--card); margin-bottom: 10px; }
+  .app-card summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 6px 20px; align-items: center; padding: 14px 18px; cursor: pointer; list-style: none; }
+  .app-card summary::-webkit-details-marker { display: none; }
+  .app-card[open] summary { border-bottom: 1px solid var(--rule); }
+  .app-who b { display: block; }
+  .app-course { font-style: italic; }
+  .app-dl { display: grid; gap: 10px; padding: 16px 18px 6px; margin: 0; }
+  .app-dl div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; }
+  .app-dl dt { font-weight: 600; color: var(--moss); }
+  .app-dl dd { margin: 0; overflow-wrap: anywhere; }
+  .app-card .row-del { margin: 6px 18px 14px; }
+  @media (max-width: 700px) { .app-card summary { grid-template-columns: 1fr; } .app-dl div { grid-template-columns: 1fr; gap: 2px; } }
   .invite-box > span { display: block; }
   .invite-row { display: flex; gap: 8px; margin-top: 7px; }
   .invite-row input { flex: 1; min-width: 0; margin: 0 !important; font-size: 13px !important; }
@@ -262,7 +274,7 @@
   .group { grid-column: span 6; font: italic 400 1.3rem/1 var(--serif); border-bottom: 1px solid var(--rule); padding: 18px 0 8px; }
   .grid .field { margin: 0; }
   .grid .field input, .grid .field select, .grid .field textarea { display: block; width: 100%; margin-top: 7px; min-height: 44px; padding: 11px 13px; background: var(--card); color: var(--ink); border: 1.5px solid var(--rule-2); border-radius: 10px; font: 400 16px/1.35 var(--head); letter-spacing: 0; text-transform: none; }
-  .grid .field.is-invalid input, .grid .field.is-invalid select, .grid .field.is-invalid textarea { border-color: var(--flag-dk); background: oklch(97.2% .012 30); }
+  .grid .field.is-invalid input, .grid .field.is-invalid select, .grid .field.is-invalid textarea { border-color: var(--err); background: oklch(97.2% .012 30); }
   .grid textarea { min-height: 84px; resize: vertical; }
   .grid .field small { display: block; margin-top: 5px; }
   .preview { width: 100%; aspect-ratio: 16 / 6; object-fit: cover; border-radius: 10px; background: var(--paper-2); }
@@ -325,6 +337,7 @@
       <a href="#members">Members <span class="count" id="nMembers"></span></a>
       <a href="#feedback">Feedback <span class="count" id="nFeedback"></span></a>
       <a href="#waitlist">Waitlist <span class="count" id="nWaitlist"></span></a>
+      <a href="#applications">Applications <span class="count" id="nApps"></span></a>
     </nav>
 
     <main>
@@ -521,6 +534,17 @@
           <thead><tr><th>Email</th><th>Profession</th><th>Trip</th><th>Date</th></tr></thead>
           <tbody id="wlRows"></tbody>
         </table></div>
+      </section>
+
+      <!-- ===================== Instructor applications ===================== -->
+      <section data-view="applications" aria-labelledby="h-applications" hidden>
+        <div class="vhead"><h2 class="vh" id="h-applications" tabindex="-1">Applications</h2></div>
+        <div class="tools">
+          <p class="sub grow" style="align-self:center">People who applied to teach, from the form on the Instructors page. Each one is also emailed to support@ce-tee.com. Newest first.</p>
+          <button class="btn btn-sm" type="button" id="appCsv"><span>Export CSV</span></button>
+        </div>
+        <p class="count-line" id="appCount" aria-live="polite"></p>
+        <div id="appList"></div>
       </section>
     </main>
   </div>
@@ -768,7 +792,7 @@
     if (!loaded) skeleton();
     try {
       state = await call('GET', '/api/admin/overview');
-      ['trips', 'reservations', 'users', 'images', 'logos', 'feedback', 'holds', 'waitlist'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });   // older servers send less
+      ['trips', 'reservations', 'users', 'images', 'logos', 'feedback', 'holds', 'waitlist', 'applications'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });   // older servers send less
     } catch (e) {
       $('#gate').hidden = false; $('#app').hidden = true;
       if (e.status === 403) {
@@ -791,6 +815,7 @@
     renderMembers();
     renderFeedback();
     renderWaitlist();
+    renderApps();
     $$('[aria-busy="true"]:not(button):not(form)').forEach((el) => el.removeAttribute('aria-busy'));
   }
 
@@ -808,6 +833,7 @@
     $('#nMembers').textContent = state.users.length || '';
     $('#nFeedback').textContent = state.feedback.length || '';
     $('#nWaitlist').textContent = state.waitlist.length || '';
+    $('#nApps').textContent = state.applications.length || '';
   }
 
   /* =====================================================================
@@ -1495,6 +1521,43 @@
     flash($('#wlCsv'), `Downloaded ${wl.length}`);
   });
 
+  /* =====================================================================
+     Instructor applications: one card per applicant, every field shown, with Delete
+     ===================================================================== */
+  const APP_FIELDS = [['email', 'Email'], ['phone', 'Phone'], ['location', 'Location'], ['title', 'Current role'], ['specialties', 'Specialties'],
+    ['courseSummary', 'What it covers'], ['hours', 'CE hours'], ['provider', 'CE approval'], ['experience', 'Teaching experience'],
+    ['bio', 'Bio'], ['links', 'CV / links'], ['availability', 'Availability'], ['notes', 'Anything else']];
+  const linkify = (t) => esc(t).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+  function renderApps() {
+    const apps = state.applications;
+    $('#appCount').textContent = apps.length ? plural(apps.length, 'application') : '';
+    $('#appCsv').disabled = !apps.length;
+    $('#appList').innerHTML = apps.length ? apps.map((a) => `
+      <details class="app-card">
+        <summary>
+          <span class="app-who"><b>${esc(a.name)}${a.credentials ? `, ${esc(a.credentials)}` : ''}</b><span class="sub">${esc(a.profession)}</span></span>
+          <span class="app-course">${esc(a.courseTitle)}</span>
+          <span class="sub nowrap">${esc(day(a.at))}</span>
+        </summary>
+        <dl class="app-dl">${APP_FIELDS.filter(([k]) => a[k]).map(([k, l]) => `<div><dt>${l}</dt><dd>${k === 'email' ? `<a href="mailto:${esc(a.email)}">${esc(a.email)}</a>` : linkify(a[k]).replace(/\n/g, '<br>')}</dd></div>`).join('')}</dl>
+        <button class="row-del" type="button" data-del-app="${esc(a.id)}">Delete application</button>
+      </details>`).join('') : '<p class="empty">No applications yet. They come from the "Teach with us" form at the bottom of the Instructors page.</p>';
+  }
+  $('#appList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-del-app]'); if (!b) return;
+    const a = state.applications.find((x) => x.id === b.dataset.delApp); if (!a) return;
+    if (!confirm(`Delete the application from ${a.name}? This can't be undone (the email to support@ce-tee.com stays).`)) return;
+    b.disabled = true; b.textContent = 'Deleting…';
+    try { await call('DELETE', `/api/admin/applications/${encodeURIComponent(a.id)}`); await load(); }
+    catch (ex) { alert(ex.message); b.disabled = false; b.textContent = 'Delete application'; }
+  });
+  $('#appCsv').addEventListener('click', () => {
+    const apps = state.applications; if (!apps.length) return;
+    downloadCsv(`ce-tee-instructor-applications-${today()}.csv`, ['Name', 'Credentials', 'Profession', 'Course', ...APP_FIELDS.map(([, l]) => l), 'Applied'],
+      apps.map((a) => [a.name, a.credentials, a.profession, a.courseTitle, ...APP_FIELDS.map(([k]) => a[k] || ''), localDay(a.at)]));
+    flash($('#appCsv'), `Downloaded ${apps.length}`);
+  });
+
   /* ---------- overview controls ---------- */
   $('#withPreview').addEventListener('change', (e) => {
     ui.withPreview = e.target.checked;
@@ -1515,7 +1578,7 @@
   });
 
   /* ---------- views: one at a time, deep-linkable as #overview, #trips, #bookings, #members, #feedback ---------- */
-  const VIEWS = ['overview', 'trips', 'bookings', 'members', 'feedback', 'waitlist'];
+  const VIEWS = ['overview', 'trips', 'bookings', 'members', 'feedback', 'waitlist', 'applications'];
   function route(moveFocus) {
     let v = location.hash.slice(1).toLowerCase();
     if (v === 'reservations' || v === 'res') v = 'bookings';

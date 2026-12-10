@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>html{background:#eef3f9;color:#162644;color-scheme:light}</style>
+<style>html{background:#edf4f6;color:#162540;color-scheme:light}</style>
 <script>try{if(/[?&]motion=calm/.test(location.search)||localStorage.getItem('ce-motion')==='calm')document.documentElement.classList.add('calm')}catch(e){}</script>
 <title>Industries — CE &amp; Tee</title>
 <meta name="description" content="CE &amp; Tee runs golf trips with continuing education, one profession at a time. Dentistry is booking now.">
@@ -13,7 +13,7 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<meta name="theme-color" content="#eef3f9">
+<meta name="theme-color" content="#edf4f6">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="CE &amp; Tee">
 <meta property="og:title" content="Industries — CE &amp; Tee">
@@ -53,6 +53,25 @@
   </section>
 
   <section class="pros pros-page"><div class="pro-grid" id="proGrid" aria-busy="true"><span class="sr-only">Loading</span></div></section>
+
+  <!-- sign-ups land on the waitlist with the profession they chose (admin → Waitlist) -->
+  <section class="ask-pro" id="ask" aria-labelledby="askH">
+    <div>
+      <p class="kicker">Not listed yet?</p>
+      <h2 id="askH">Looking for your profession?</h2>
+      <p class="ask-sub">Tell us your field and we'll email you when trips for it open. Or write to us at <a href="mailto:support@ce-tee.com?subject=CE%20%26%20Tee%20for%20my%20profession">support@ce-tee.com</a>.</p>
+    </div>
+    <form class="waitlist" data-waitlist novalidate>
+      <label class="field">Your profession<select name="profession" data-professions="new"><option value="">Choose your field</option></select></label>
+      <label class="field" data-other hidden>Which profession?<input name="otherProfession" maxlength="80"></label>
+      <label for="wlPro">Your email</label>
+      <div class="waitlist-row">
+        <input id="wlPro" name="email" type="email" autocomplete="email" inputmode="email" enterkeyhint="send" placeholder="you@practice.com" required>
+        <button class="btn btn-ink" type="submit"><span>Let us know</span></button>
+      </div>
+      <p class="waitlist-msg" role="status"></p>
+    </form>
+  </section>
 
   <section class="next-band">
     <a class="next-link" href="/trips">
