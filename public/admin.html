@@ -77,6 +77,12 @@
   .preview { width: 100%; aspect-ratio: 16 / 6; object-fit: cover; border-radius: 12px; background: var(--paper-2); }
   .logo-prev { padding: 18px 22px; border-radius: 12px; background: var(--ink); }
   .logo-prev img { max-height: 54px; max-width: 280px; width: auto; }
+  .logo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .logo-grid button { display: grid; grid-template-rows: 52px auto; place-items: center; gap: 8px; padding: 12px 10px 9px; border: 2px solid transparent; border-radius: 12px; background: var(--ink); color: #cfd4dc; font: 500 12px/1.2 var(--head); cursor: pointer; transition: border-color .15s, transform .15s; }
+  .logo-grid button:hover { transform: translateY(-1px); border-color: #ffffff55; }
+  .logo-grid button[aria-pressed="true"] { border-color: var(--flag); color: #fff; }
+  .logo-grid img { max-height: 52px; max-width: 100%; width: auto; }
+  .logo-grid .none { font-size: 13px; color: #cfd4dc; }
   .uploading { opacity: .5; pointer-events: none; }
   .foot-acts { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 16px 0 20px; margin-top: 14px; background: linear-gradient(transparent, var(--paper) 30%); }
   .foot-acts .form-err { margin: 0 auto 0 0; }
@@ -157,6 +163,7 @@
       <label class="field c3">Club logo<select name="logoPick"></select><small>Shown in the photo's top corner. Use white artwork. "None" shows the club's initials.</small></label>
       <label class="field c3">…or upload a logo<input name="logoFile" type="file" accept="image/png,image/webp,image/jpeg"><small>PNG with a transparent background works best.</small></label>
       <input type="hidden" name="logo">
+      <div class="c6 logo-grid" id="logoGrid" role="group" aria-label="Pick a club logo"></div>
       <div class="c6 logo-prev" id="logoPrevWrap" hidden><img id="logoPreview" alt="Selected club logo"></div>
       <label class="field c3">Location<input name="location" required placeholder="Maxwell, Nebraska"></label>
       <label class="field c3">Status
@@ -319,6 +326,17 @@
   // professions come from /industries.json; add one there and it shows up here
   let industries = [{ id: 'dentistry', name: 'Dentistry' }];
   fetch('/industries.json').then((r) => r.json()).then((l) => { if (l.length) industries = l; }).catch(() => {});
+  // the built-in club logos in /img/logos: the seven Dormie Network clubs, plus Stonewall
+  const CLUBS = {
+    '/img/logos/arborlinks.png': { short: 'ArborLinks', club: 'ArborLinks', location: 'Nebraska City, Nebraska' },
+    '/img/logos/ballyhack.png': { short: 'Ballyhack', club: 'Ballyhack Golf Club', location: 'Roanoke, Virginia' },
+    '/img/logos/briggs-ranch.png': { short: 'Briggs Ranch', club: 'Briggs Ranch Golf Club', location: 'San Antonio, Texas' },
+    '/img/logos/dormie-club.png': { short: 'Dormie Club', club: 'Dormie Club', location: 'West End, North Carolina' },
+    '/img/logos/graybull.png': { short: 'GrayBull', club: 'GrayBull Club', location: 'Maxwell, Nebraska' },
+    '/img/logos/hidden-creek.png': { short: 'Hidden Creek', club: 'Hidden Creek', location: 'Egg Harbor Township, New Jersey' },
+    '/img/logos/victoria-national.png': { short: 'Victoria National', club: 'Victoria National Golf Club', location: 'Newburgh, Indiana' },
+    '/img/logos/stonewall.png': { short: 'Stonewall', club: 'Stonewall', location: 'Elverson, Pennsylvania' },
+  };
   const FIELDS = ['name', 'club', 'logo', 'location', 'status', 'industry', 'startDate', 'endDate', 'tagline', 'blurb', 'courseTitle', 'credits', 'courseCode', 'courseFormat', 'instructor', 'courseSummary', 'courseTopics',
     'architect', 'style', 'par', 'yards', 'golf', 'lodging', 'itinerary', 'travel', 'price', 'deposit', 'capacity', 'booked', 'image'];
   function openEditor(trip, copy) {
@@ -331,7 +349,10 @@
     const label = (u) => u.replace(/^\/(img\/(logos\/)?|uploads\/)/, '').replace(/^(photo|logo)-[a-z0-9]+-/, 'uploaded-');
     form.imagePick.innerHTML = '<option value="">Custom link</option>' + state.images.map((i) => `<option value="${esc(i)}">${esc(label(i))}</option>`).join('');
     const logos = [...(state.logos || [])]; if (base.logo && !logos.includes(base.logo)) logos.push(base.logo);
-    form.logoPick.innerHTML = '<option value="">None (show initials)</option>' + logos.map((l) => `<option value="${esc(l)}">${esc(label(l))}</option>`).join('');
+    const logoName = (l) => (CLUBS[l] || {}).short || label(l);
+    form.logoPick.innerHTML = '<option value="">None (show initials)</option>' + logos.map((l) => `<option value="${esc(l)}">${esc(logoName(l))}</option>`).join('');
+    $('#logoGrid').innerHTML = '<button type="button" data-logo=""><span class="none">None</span><span>Initials</span></button>' +
+      logos.map((l) => `<button type="button" data-logo="${esc(l)}"><img src="${esc(l)}" alt=""><span>${esc(logoName(l))}</span></button>`).join('');
     for (const f of FIELDS) form[f].value = base[f] ?? '';
     form.imagePick.value = state.images.includes(base.image) ? base.image : '';
     form.logoPick.value = base.logo || '';
@@ -343,8 +364,18 @@
   const preview = () => {
     $('#preview').src = form.image.value || '';
     $('#logoPrevWrap').hidden = !form.logo.value; $('#logoPreview').src = form.logo.value || '';
+    for (const b of $('#logoGrid').children) b.setAttribute('aria-pressed', String(b.dataset.logo === form.logo.value));
   };
   form.logoPick.addEventListener('change', () => { form.logo.value = form.logoPick.value; preview(); });
+  // click a club tile: set the logo, and fill the club name and location if they're still empty
+  $('#logoGrid').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-logo]'); if (!b) return;
+    form.logo.value = form.logoPick.value = b.dataset.logo;
+    const c = CLUBS[b.dataset.logo];
+    if (c && !form.club.value.trim()) form.club.value = c.club;
+    if (c && !form.location.value.trim()) form.location.value = c.location;
+    preview();
+  });
   // instructors on the site, offered as suggestions in the Instructor field
   fetch('/instructors.json').then((r) => r.json()).then((list) => {
     $('#instructorList').innerHTML = list.map((p) => `<option value="${esc(p.name)}">`).join('');
@@ -376,7 +407,7 @@
   form.imagePick.addEventListener('change', () => { if (form.imagePick.value) form.image.value = form.imagePick.value; preview(); });
   form.image.addEventListener('input', () => { form.imagePick.value = state.images.includes(form.image.value) ? form.image.value : ''; preview(); });
   $('#cancel').addEventListener('click', () => editor.close());
-  $('#d2d2d2').addEventListener('click', () => openEditor(null));
+  $('#add').addEventListener('click', () => openEditor(null));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const body = {}; for (const f of FIELDS) body[f] = form[f].value;
