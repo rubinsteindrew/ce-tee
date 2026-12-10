@@ -520,6 +520,11 @@
   const industriesReady = fetch('/industries.json').then((r) => r.json()).catch(() => [{ id: 'dentistry', name: 'Dentistry', people: 'Dentists', status: 'open' }]);
   const proGrid = $('#proGrid'), proFilter = $('#proFilter');
   const nameOf = (inds, id) => (inds.find((i) => i.id === id) || { name: id.charAt(0).toUpperCase() + id.slice(1) }).name;
+  const emojiOf = (inds, id) => (inds.find((i) => i.id === id) || {}).emoji || '';
+  // small profession tag ("🦷 Dentistry"); the emoji is decoration, the name is what's read out
+  const indTag = (inds, id) => `<span class="ind-tag">${emojiOf(inds, id) ? `<span aria-hidden="true">${emojiOf(inds, id)}</span> ` : ''}${esc(nameOf(inds, id))}</span>`;
+  const peopleReady = fetch('/instructors.json').then((r) => r.json()).catch(() => []);
+  const personOf = (people, name) => people.find((p) => slugify(p.name) === slugify(name));
 
   function renderFilter(inds) {
     if (!proFilter) return;
@@ -565,14 +570,15 @@
     watch(proGrid);
   }
 
-  const upHtml = (t) => {
+  const upHtml = (t, inds = [], people = []) => {
+    const who = t.instructor && personOf(people, t.instructor);
     const out = t.status === 'soldout', few = !out && t.spotsLeft <= 5;
     const [, m1, d1] = t.startDate.split('-').map(Number), [, m2, d2] = t.endDate.split('-').map(Number);
     return `
     <a class="up rv" href="/trips#trip-${esc(t.id)}" data-img="${esc(t.image)}">
       <span class="up-date"><b>${MONTHS[m1 - 1]}</b><i>${m1 === m2 ? `${d1}–${d2}` : `${d1} – ${MONTHS[m2 - 1]} ${d2}`}</i></span>
-      <span class="up-club"><b>${esc(t.club || t.name)}</b><small>${esc(t.location)} · ${money(t.price)}</small></span>
-      <span class="up-course">${esc(t.courseTitle)}<small>${esc(t.instructor)}</small></span>
+      <span class="up-club">${indTag(inds, industryOf(t))}<b>${esc(t.club || t.name)}</b><small>${esc(t.location)} · ${money(t.price)}</small></span>
+      <span class="up-course">${esc(t.courseTitle)}${t.instructor ? `<small>Taught by ${esc(t.instructor)}${who && who.credentials ? `, ${esc(who.credentials)}` : ''}</small>` : ''}</span>
       <span class="up-ce"><b>${esc(t.credits)}</b>CE hrs</span>
       <span class="up-spots ${out ? 'out' : few ? 'few' : ''}">${out ? 'Sold out' : few ? `Only ${t.spotsLeft} left` : `${t.spotsLeft} spots left`}</span>
       <span class="up-go" aria-hidden="true">→</span>
@@ -595,14 +601,13 @@
     Promise.all([fetch('/instructors.json').then((r) => r.json()), industriesReady]).then(([all, inds]) => {
       const people = all.filter((p) => !FOR || industryOf(p) === FOR);
       if (!people.length) { fill(instList, `<p class="empty">${FOR ? 'Instructors for this profession will be posted here.' : 'Instructors for the next season will be posted here.'}</p>`); return; }
-      fill(instList, people.map((p) => {
+      const card = (p) => {
         const teaching = upcoming.filter((t) => slugify(t.instructor) === slugify(p.name));
         const ini = (p.name.replace(/^dr\.?\s+/i, '').match(/\b[A-Z]/g) || ['?']).slice(0, 2).join('');
         return `
         <article class="inst rv" id="${slugify(p.name)}">
           <div class="inst-photo">${p.photo ? `<img src="${esc(p.photo)}" alt="${esc(p.name)}" loading="lazy">` : `<span aria-hidden="true">${esc(ini)}</span>`}</div>
           <div class="inst-body">
-            <a class="inst-ind" href="/instructors?for=${encodeURIComponent(industryOf(p))}">${esc(nameOf(inds, industryOf(p)))}</a>
             ${p.specialties ? `<p class="kicker">${esc(p.specialties)}</p>` : ''}
             <h2>${esc(p.name)}${p.credentials ? `<small>${esc(p.credentials)}</small>` : ''}</h2>
             ${p.title ? `<p class="inst-title">${esc(p.title)}</p>` : ''}
@@ -614,7 +619,26 @@
               <li><a href="/trips#trip-${esc(t.id)}"><b>${esc(t.courseTitle)}</b><span>${esc(t.club || t.name)} · ${esc(dates(t.startDate, t.endDate))} · ${esc(t.credits)} CE hours</span></a></li>`).join('')}</ul></div>` : ''}
           </div>
         </article>`;
-      }).join(''));
+      };
+      // one block per profession, in the order of industries.json (then any profession it doesn't list yet)
+      const ids = [...new Set([...inds.map((i) => i.id), ...people.map(industryOf)])].filter((id) => people.some((p) => industryOf(p) === id));
+      const groups = ids.map((id) => {
+        const ind = inds.find((i) => i.id === id) || {};
+        return `
+        <section class="inst-group" aria-labelledby="ig-${esc(id)}">
+          <div class="inst-group-head">
+            <h2 id="ig-${esc(id)}">${ind.emoji ? `<span aria-hidden="true">${ind.emoji}</span>` : ''}${esc(nameOf(inds, id))}</h2>
+            <a href="${esc(ind.page || `/trips?for=${encodeURIComponent(id)}`)}">${esc(ind.people || nameOf(inds, id))}: see trips →</a>
+          </div>
+          ${people.filter((p) => industryOf(p) === id).map(card).join('')}
+        </section>`;
+      });
+      if (!FOR) groups.push(`
+        <section class="inst-group">
+          <div class="inst-group-head"><h2>More professions</h2></div>
+          <p class="inst-group-soon">Trips for other licensed professions are in the works. Their instructors will be listed here as each one opens.</p>
+        </section>`);
+      fill(instList, groups.join(''));
       watch(instList);
       kick();
       const target = location.hash && document.getElementById(location.hash.slice(1));
@@ -645,7 +669,7 @@
           ${facts.length ? `<dl class="holecard">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
         </div>
         <div class="ticket">
-          <a class="ticket-ind" href="/trips?for=${encodeURIComponent(industryOf(t))}">${esc(nameOf(inds, industryOf(t)))}</a>
+          <a class="ticket-ind" href="/trips?for=${encodeURIComponent(industryOf(t))}">${emojiOf(inds, industryOf(t)) ? `<span aria-hidden="true">${emojiOf(inds, industryOf(t))}</span> ` : ''}${esc(nameOf(inds, industryOf(t)))}</a>
           <p class="ticket-dates">${esc(dates(t.startDate, t.endDate))}</p>
           <dl class="ticket-rows">
             <div><dt>Course</dt><dd>${esc(t.courseTitle)}<small>${t.instructor ? `<a href="/instructors#${slugify(t.instructor)}">${esc(t.instructor)}</a>` : ''}</small></dd></div>
@@ -691,8 +715,10 @@
       const upcoming = trips.filter((t) => t.endDate >= today);
       if (upList) {
         const mine = FOR ? upcoming.filter((t) => industryOf(t) === FOR) : upcoming;
-        fill(upList, mine.length ? mine.slice(0, 6).map(upHtml).join('') : '<p class="empty">New dates are being set. Check back soon.</p>');
-        watch(upList);
+        Promise.all([industriesReady, peopleReady]).then(([inds, people]) => {
+          fill(upList, mine.length ? mine.slice(0, 6).map((t) => upHtml(t, inds, people)).join('') : '<p class="empty">New dates are being set. Check back soon.</p>');
+          watch(upList); kick();
+        });
       }
       // home hero: the next trip's facts in one line, so the first screen says where, when, how many hours and what it costs
       const heroNext = $('#heroNext'), next = upcoming.find((t) => t.status !== 'soldout') || upcoming[0];
@@ -711,14 +737,6 @@
         heroNext.setAttribute('aria-label', `Next trip: ${next.club || next.name}, ${dates(next.startDate, next.endDate)}, ${next.credits} CE hours, ${money(next.price)}, ${next.spotsLeft} spots open`);
         heroNext.hidden = false;
       }
-      const upProof = $('#upProof');
-      if (upProof) fetch('/instructors.json').then((r) => r.json()).then((people) => {
-        const names = [...new Set(upcoming.map((t) => t.instructor).filter(Boolean))];
-        const p = people.find((x) => names.some((n) => slugify(n) === slugify(x.name)));
-        if (!p) return;
-        upProof.innerHTML = `Taught by <a href="/instructors#${slugify(p.name)}">${esc(p.name)}${p.credentials ? `, ${esc(p.credentials)}` : ''}</a>${p.title ? `: ${esc(p.title.split('·')[0].trim().replace(/^./, (c) => c.toLowerCase()))}` : ''}.`;
-        upProof.hidden = false;
-      }).catch(() => {});
       if (catalog) catalog.innerHTML = upcoming.filter((t) => t.courseTitle).map(courseHtml).join('') || '<p class="ce-fine">Courses for the next season will be posted here.</p>';
       industriesReady.then((inds) => { renderFilter(inds); renderPros(inds, upcoming); kick(); });
       if (list) industriesReady.then((inds) => {   // cards wait for the industry names their tags show

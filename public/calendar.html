@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html{background:#162644;color:#eef3f9;color-scheme:dark}</style>
+<title>Add to your calendar — CE &amp; Tee</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800;900&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Serif:ital,wght@0,400;0,500;1,400;1,500&display=swap" rel="stylesheet">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="theme-color" content="#162644">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CE &amp; Tee">
+<meta property="og:title" content="Add to your calendar — CE &amp; Tee">
+<meta property="og:url" content="https://ce-tee.com/calendar">
+<meta name="robots" content="noindex">
+<meta property="og:image" content="https://ce-tee.com/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CE &amp; Tee logo: a golf ball on a tee wearing a graduation cap. Golf by day. CE by night.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/styles.css">
+<style>
+  body { background: var(--ink); color: var(--paper); }
+  .done { position: relative; isolation: isolate; min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; text-align: center; padding: 96px var(--gut) 80px; overflow: hidden; }
+  /* the course photo, darkened so text stays readable (navy wash, heavier at the bottom where the buttons are) */
+  .done-bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s cubic-bezier(.23, 1, .32, 1); }
+  .done-bg.on { opacity: 1; }
+  .done::before { content: ""; position: absolute; inset: 0; z-index: -1;
+    background: linear-gradient(180deg, oklch(22.5% .050 263 / .72) 0%, oklch(22.5% .050 263 / .82) 55%, oklch(22.5% .050 263 / .94) 100%); }
+  /* the club's logo in the corner. Club logos are white wordmarks made for dark backgrounds, so no tile */
+  .done-logo { position: absolute; top: 28px; left: var(--gut); }
+  .done-logo img { display: block; height: 40px; width: auto; max-width: min(240px, 60vw); object-fit: contain; object-position: left center; }
+  .done .kicker { justify-content: center; color: var(--flag); }
+  .done h1 { font: 800 clamp(4rem, 15vw, 13rem)/.8 var(--head); font-stretch: 62%; text-transform: uppercase; margin-bottom: 30px; }
+  .done p.msg { max-width: 34em; margin: 0 auto 14px; color: oklch(92.3% .019 248); }
+  .done .tax-note { margin: 22px 0 0; font-size: 14px; color: oklch(84% .03 250); max-width: 34em; }
+  .done .demo { display: inline-block; margin-top: 12px; padding: 10px 16px; border: 1px dashed var(--rule-2); border-radius: 8px; font-size: 15px; color: var(--sun); }
+  .done .btn { margin-top: 34px; }
+  @media (max-width: 600px) { .done-logo { top: 20px; } .done-logo img { height: 30px; } .done { padding-top: 88px; } }
+  @media (prefers-reduced-motion: reduce) { .done-bg { transition: none; } }
+  html.calm .done-bg { transition: none; }
+</style>
+</head>
+<body>
+<main class="done">
+  <img class="done-bg" id="courseImg" alt="" width="1600" height="1000" decoding="async" hidden>
+  <div class="done-logo" id="clubLogo" hidden><img alt=""></div>
+  <div>
+    <p class="kicker light" id="trip">Your trip</p>
+    <h1>Add to your calendar.</h1>
+    <p class="msg" id="when">Pick your calendar.</p>
+    <nav class="cal-list" id="calList" aria-label="Calendars"></nav>
+    <p class="msg" id="missing" hidden>We couldn't find this trip. Open it from <a href="/account">My trips</a> instead.</p>
+    <div><a class="btn btn-line" href="/account"><span>See my trips</span></a></div>
+  </div>
+</main>
+<script src="/calendar.js"></script>
+<script>
+  (async () => {
+    const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+    const id = q.get('trip') || '', invite = q.get('invite') || '';
+    const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const day = (s) => { const [y, m, d] = s.split('-').map(Number); return `${M[m - 1]} ${d}, ${y}`; };
+    let t = null;
+    try { t = (await (await fetch('/api/trips' + (invite ? '?invite=' + encodeURIComponent(invite) : ''))).json()).trips.find((x) => x.id === id); } catch (e) { /* shown as missing */ }
+    if (!t) { $('missing').hidden = false; $('when').hidden = true; return; }
+    $('trip').textContent = t.club || t.name;
+    $('when').textContent = `${t.name}, ${day(t.startDate)} to ${day(t.endDate)}${t.location ? ' · ' + t.location : ''}.`;
+    $('calList').innerHTML = window.ceCalendar.listHtml(t, invite);
+    if (t.image) { const img = $('courseImg'); img.onload = () => img.classList.add('on'); img.hidden = false; img.src = t.image; }
+    if (t.logo) { const box = $('clubLogo'), img = box.querySelector('img'); img.alt = t.club || t.name; img.src = t.logo; img.onload = () => { box.hidden = false; }; }
+  })();
+</script>
+</body>
+</html>

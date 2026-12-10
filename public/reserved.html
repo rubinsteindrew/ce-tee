@@ -61,7 +61,7 @@
     <h1><span class="mask"><span class="load-up" style="--i:0">You're on the</span></span><span class="mask"><span class="load-up" style="--i:1">tee sheet.</span></span></h1>
     <p class="msg load" style="--i:3" id="okMsg">Your spot is held. Watch your inbox for a receipt, and updated trip details closer to the event date.</p>
     <p class="demo" id="demo" hidden>Preview mode: no payment was taken. This is the page guests see after paying through Stripe.</p>
-    <div><a class="btn btn-flag" href="/account"><span>See my trips</span></a> <a class="btn btn-line" id="calLink" href="/" hidden download><span>Add to calendar</span></a> <a class="btn btn-line" id="homeLink" href="/"><span>Home</span></a></div>
+    <div><a class="btn btn-flag" href="/account"><span>See my trips</span></a> <span class="cal" id="cal" hidden></span> <a class="btn btn-line" id="homeLink" href="/"><span>Home</span></a></div>
     <p class="tax-note">CE tuition may be deductible for some self-employed professionals; consult your tax advisor.</p>
   </div>
 
@@ -79,6 +79,7 @@
     <div><a class="btn btn-flag" href="/trips"><span>Back to trips</span></a> <a class="btn btn-line" href="/account"><span>My account</span></a></div>
   </div>
 </main>
+<script src="/calendar.js"></script>
 <script>
   (async () => {
     const q = new URLSearchParams(location.search);
@@ -102,8 +103,8 @@
       }[kind] || `Your spot is held. ${AFTER}`;
       if (!t) return;
       // the trip in their calendar: swaps in for the Home link
-      $('calLink').href = `/api/trips/${encodeURIComponent(t.id)}/calendar.ics`;
-      $('calLink').hidden = false; $('homeLink').hidden = true;
+      window.ceCalendar.menu($('cal'), t, sessionStorage.getItem('ce-invite') || '');
+      $('homeLink').hidden = true;
       if (t.image) {
         const img = $('courseImg');
         img.onload = () => requestAnimationFrame(() => img.classList.add('on'));

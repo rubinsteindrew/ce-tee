@@ -124,7 +124,8 @@ p, li, dd, summary { text-wrap: pretty; }
 .clipin img { transform: scale(1.12); transition: transform .8s var(--ease-out); }
 .clipin.in { clip-path: inset(0); }
 .clipin.in img { transform: none; }
-.mask { display: block; overflow: hidden; padding-bottom: .06em; margin-bottom: -.06em; }
+/* headroom top and bottom: tight display line-heights (.8) would otherwise clip the round tops of G, O, C and S */
+.mask { display: block; overflow: hidden; padding: .1em 0 .06em; margin: -.1em 0 -.06em; }
 .mask > span { display: inline-block; }
 
 /* ---------- nav ---------- */
@@ -1152,3 +1153,46 @@ html.calm::view-transition-old(*), html.calm::view-transition-new(*), html.calm:
   .nav-links a.menu-only { margin-top: 14px; }
   .nav-links .nav-out { display: block; padding: 0; }
 }
+
+/* "Add to calendar": the button opens a short list of calendars (public/calendar.js) */
+.cal { position: relative; display: inline-block; vertical-align: top; }
+.cal-menu { position: absolute; z-index: 20; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); min-width: 250px; padding: 6px;
+  background: var(--card); color: var(--ink); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 18px 40px oklch(22.5% .050 263 / .35); text-align: left; }
+.cal-menu a, .cal-list a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 7px; font: 600 15px/1.2 var(--body); color: inherit; text-decoration: none; }
+.cal-menu a:hover, .cal-menu a:focus-visible { background: var(--paper-2); outline: none; }
+.cal-menu a + a { margin-top: 2px; }
+/* the standalone /calendar page shows the same choices as a plain list */
+.cal-list { display: grid; gap: 8px; max-width: 360px; margin: 30px auto 0; }
+.cal-list a { justify-content: center; border: 1.5px solid var(--rule-2); background: oklch(98.7% .005 258 / .06); }
+.cal-list a:hover, .cal-list a:focus-visible { border-color: var(--flag); outline: none; }
+.cal > button.btn-line { background-color: transparent; }
+
+/* profession tag on upcoming trips ("🦷 Dentistry") */
+.ind-tag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 8px; padding: 4px 9px 4px 7px; border: 1px solid var(--rule-2); border-radius: 999px;
+  font: 600 12px/1 var(--label); letter-spacing: 0; text-transform: none; color: var(--ink); background: var(--card); }
+/* instructors page: one block per profession */
+.inst-group + .inst-group { margin-top: clamp(48px, 7vw, 96px); }
+.inst-group-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; padding-bottom: 14px; margin-bottom: 8px; border-bottom: 2px solid var(--ink); }
+.inst-group-head h2 { font: 800 clamp(2.2rem, 5vw, 3.6rem)/.9 var(--head); font-stretch: 62%; text-transform: uppercase; }
+.inst-group-head h2 span { margin-right: 10px; }
+.inst-group-head a { font: 600 13px/1 var(--label); color: var(--moss); }
+.inst-group-soon { color: var(--moss); padding: 18px 0; }
+.cal-caret { margin-left: 10px; transition: transform var(--fast) var(--ease-out); }
+.cal > button[aria-expanded="true"] .cal-caret { transform: rotate(180deg); }
+.cal-menu.cal-up { top: auto; bottom: calc(100% + 8px); }
+
+/* the calendar menu continues the button: same width, same outline, same navy, no gap.
+   Open, the button's bottom corners square off and the list hangs straight down from it (or up, near the bottom of the screen) */
+.cal > button.btn-line { min-width: 232px; justify-content: space-between; transition: border-radius var(--fast) var(--ease-out), background-color var(--fast) var(--ease-out); }
+.cal > button[aria-expanded="true"] { border-radius: 8px 8px 0 0; background-color: var(--night); }
+.cal-menu { top: 100%; left: 0; right: 0; min-width: 0; transform: none; margin-top: -1px; padding: 4px 0 6px;
+  background: var(--night); color: var(--paper); border: 1px solid oklch(96.2% .010 253 / .6); border-top-color: oklch(96.2% .010 253 / .18);
+  border-radius: 0 0 8px 8px; box-shadow: 0 22px 40px oklch(15% .04 263 / .45); }
+.cal-menu a { min-height: 42px; padding: 0 18px; border-radius: 0; font: 600 14px/1.2 var(--label); color: var(--paper); }
+.cal-menu a:hover, .cal-menu a:focus-visible { background: oklch(96.2% .010 253 / .09); color: var(--flag); }
+.cal-menu a + a { margin-top: 0; }
+.cal-menu.cal-up { top: auto; bottom: 100%; margin: 0 0 -1px; padding: 6px 0 4px; border-radius: 8px 8px 0 0; border-top-color: oklch(96.2% .010 253 / .6); border-bottom-color: oklch(96.2% .010 253 / .18); box-shadow: 0 -22px 40px oklch(15% .04 263 / .45); }
+.cal:has(.cal-up:not([hidden])) > button { border-radius: 0 0 8px 8px; }
+.cal > button.btn-line { min-width: 268px; }
+.done .cal { margin-top: 34px; }
+.done .cal > .btn { margin-top: 0; }

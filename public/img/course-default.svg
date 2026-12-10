@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- Default course image for trips without a photo: a yardage-book drawing of a par 4 in the brand colours.
+       Navy ground, contour lines, a striped fairway running up to a cloud-gray green with an alpenglow flag. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a2b4c"/>
+      <stop offset="1" stop-color="#0f1b33"/>
+    </linearGradient>
+    <pattern id="mow" width="64" height="64" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
+      <rect width="64" height="64" fill="#24406b"/>
+      <rect width="32" height="64" fill="#2a4a7a"/>
+    </pattern>
+    <radialGradient id="glow" cx="0.72" cy="0.3" r="0.5">
+      <stop offset="0" stop-color="#b5cee6" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#b5cee6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#sky)"/>
+  <rect width="1600" height="1000" fill="url(#glow)"/>
+
+  <!-- contour lines -->
+  <g fill="none" stroke="#2b3e62" stroke-width="2">
+    <path d="M-20 180 C 260 120 520 210 780 170 S 1300 90 1620 150"/>
+    <path d="M-20 300 C 240 250 500 330 800 290 S 1320 210 1620 270"/>
+    <path d="M-20 430 C 300 380 560 460 860 410 S 1340 340 1620 400"/>
+    <path d="M-20 560 C 280 520 600 600 900 550 S 1360 470 1620 530"/>
+    <path d="M-20 700 C 320 650 620 740 940 690 S 1380 610 1620 670"/>
+    <path d="M-20 840 C 300 800 640 880 980 830 S 1400 760 1620 810"/>
+    <path d="M1180 120 C 1280 90 1420 120 1450 200 C 1480 290 1360 330 1260 300 C 1160 270 1100 160 1180 120 Z"/>
+    <path d="M200 760 C 300 720 420 760 430 830 C 440 900 320 930 240 900 C 160 870 120 800 200 760 Z"/>
+  </g>
+
+  <!-- the hole, shifted so the green sits near the middle: cards crop this image to a narrow portrait -->
+  <g transform="translate(-420 90)">
+  <!-- fairway: from the tee (bottom left) up and right to the green -->
+  <path d="M250 1040 C 330 880 470 760 640 640 C 820 515 980 430 1110 340 C 1180 292 1240 262 1290 250
+           C 1320 290 1300 330 1250 368 C 1120 470 960 560 800 680 C 640 800 520 900 450 1040 Z"
+        fill="url(#mow)" opacity=".95"/>
+
+  <!-- bunkers -->
+  <g fill="#dce7f2" opacity=".9">
+    <path d="M905 610 C 940 580 1010 585 1015 615 C 1020 645 960 660 925 650 C 895 641 885 626 905 610 Z"/>
+    <path d="M1080 230 C 1110 205 1160 210 1158 232 C 1156 254 1110 262 1088 255 C 1070 249 1066 240 1080 230 Z"/>
+    <path d="M1395 300 C 1420 285 1458 292 1456 312 C 1454 332 1416 336 1398 328 C 1384 321 1382 308 1395 300 Z"/>
+  </g>
+
+  <!-- green -->
+  <ellipse cx="1300" cy="250" rx="118" ry="78" fill="#b5cee6"/>
+  <ellipse cx="1300" cy="250" rx="118" ry="78" fill="none" stroke="#eef3f9" stroke-width="3" stroke-dasharray="2 10" opacity=".7"/>
+
+  <!-- flag -->
+  <line x1="1318" y1="262" x2="1318" y2="120" stroke="#eef3f9" stroke-width="5" stroke-linecap="round"/>
+  <path d="M1320 122 L 1400 146 L 1320 170 Z" fill="#f57e6f"/>
+  <ellipse cx="1318" cy="263" rx="9" ry="5" fill="#0f1b33"/>
+
+  <!-- tee box -->
+  <rect x="300" y="905" width="96" height="44" rx="8" transform="rotate(-38 348 927)" fill="#2a4a7a" stroke="#b5cee6" stroke-width="3"/>
+
+  <!-- yardage dots and the line of play -->
+  <path d="M352 925 C 520 760 760 600 1000 470 S 1250 300 1318 262" fill="none" stroke="#f57e6f" stroke-width="3" stroke-dasharray="4 16" stroke-linecap="round" opacity=".85"/>
+  <g fill="#eef3f9" font-family="IBM Plex Mono, Consolas, monospace" font-size="26" font-weight="600" opacity=".75">
+    <circle cx="690" cy="676" r="7"/><text x="708" y="668">250</text>
+    <circle cx="905" cy="522" r="7"/><text x="923" y="514">150</text>
+    <circle cx="1120" cy="380" r="7"/><text x="1138" y="372">100</text>
+  </g>
+  </g>
+</svg>

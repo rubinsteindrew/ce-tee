@@ -190,7 +190,8 @@ function balanceDue(t) {
 }
 const publicTrip = ({ inviteKey, ...t }, holds = activeHolds()) => {   // never send the invite key out
   const spotsLeft = Math.max(0, (t.capacity || 0) - (t.booked || 0) - heldSpots(t.id, holds));
-  return { ...t, ...ceTerms(t), ...tripMoney(t), balanceDueDate: balanceDue(t), spotsLeft, status: t.status === 'soldout' || spotsLeft === 0 ? 'soldout' : 'published' };
+  // no course photo yet: a drawn par 4 in the brand colours stands in, so no card shows a blank or the site logo
+  return { ...t, image: t.image || '/img/course-default.svg', ...ceTerms(t), ...tripMoney(t), balanceDueDate: balanceDue(t), spotsLeft, status: t.status === 'soldout' || spotsLeft === 0 ? 'soldout' : 'published' };
 };
 // accreditation and terms, always present (empty when a trip doesn't have them yet; never made up)
 function ceTerms(t) {
@@ -208,7 +209,9 @@ function dateRange(a, b) {
 }
 const dollars = (n) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const tripLink = (base, id) => `${base}/trips#trip-${encodeURIComponent(id)}`;
-const calendarLink = (base, id) => `${base}/api/trips/${encodeURIComponent(id)}/calendar.ics`;
+// the email's "Add to calendar" button opens /calendar, which lists Google, Apple, Outlook and a .ics file;
+// invite-only trips carry their invite key so the page (and the .ics file) can find them
+const calendarLink = (base, t) => `${base}/calendar?trip=${encodeURIComponent(t.id)}${t.visibility === 'private' && t.inviteKey ? `&invite=${encodeURIComponent(t.inviteKey)}` : ''}`;
 
 // ---- calendar file (.ics) for a trip: one all-day event, DTEND is the day after the last day ----
 function tripIcs(t, base) {
@@ -408,7 +411,7 @@ const confirmEmail = (r, t, trips) => {
   return brandedEmail({
     preheader: `${dateRange(t.startDate, t.endDate)}${t.club ? ' at ' + t.club : ''}. Add it to your calendar.`,
     heading: 'You’re booked', greeting: `Hi ${String(r.name || '').split(' ')[0] || 'there'},`,
-    paras, button: { label: 'Add to calendar', url: calendarLink(base, t.id || r.tripId) },
+    paras, button: { label: 'Add to calendar', url: calendarLink(base, { ...t, id: t.id || r.tripId }) },
     note: `Trip details: ${tripLink(base, t.id || r.tripId)}. Questions? Write to support@ce-tee.com.`,
   });
 };
